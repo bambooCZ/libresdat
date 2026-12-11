@@ -1,0 +1,17 @@
+#!/bin/sh
+# Spouštěč nativního hostu LibreSDAT. Volá ho prohlížeč (native messaging).
+# Javu lze určit proměnnou LIBRESDAT_JAVA, jinak JAVA_HOME, jinak java z PATH.
+DIR=$(dirname "$(readlink -f "$0")")
+if [ -n "$LIBRESDAT_JAVA" ]; then
+    JAVA=$LIBRESDAT_JAVA
+elif [ -n "$JAVA_HOME" ]; then
+    JAVA=$JAVA_HOME/bin/java
+else
+    JAVA=java
+fi
+# TPM (tpm2-pkcs11): přímo přes jaderný resource manager, pokud k němu máme přístup
+# (jinak by tpm2-tss nejdřív zkoušel službu tpm2-abrmd).
+if [ -z "$TPM2_PKCS11_TCTI" ] && [ -r /dev/tpmrm0 ] && [ -w /dev/tpmrm0 ]; then
+    export TPM2_PKCS11_TCTI=device:/dev/tpmrm0
+fi
+exec "$JAVA" -jar "$DIR/libresdat-host.jar" "$@"

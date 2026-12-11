@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>LibreSDAT – test podpisu</title>
+<!-- Originální knihovna I.CA, stejná jako v SDAT; nestahujeme ji do repozitáře. -->
+<script src="https://ca.ica.cz/pub/ICAPKIService/ICAClientSign/demo/ICAPKIService.js" charset="UTF-8"></script>
+<script src="https://ca.ica.cz/pub/ICAPKIService/ICAClientSign/demo/ICAClientSign.js" charset="UTF-8"></script>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+  h1 { font-size: 1.4rem; }
+  textarea { width: 100%; height: 6rem; font: 13px monospace; }
+  button { font: inherit; padding: .35rem .9rem; margin: .3rem .3rem .3rem 0; }
+  select { font: inherit; min-width: 30rem; }
+  #log { background: #f6f8fa; border: 1px solid #d0d7de; padding: .6rem; font: 12px/1.4 monospace; white-space: pre-wrap; max-height: 24rem; overflow: auto; }
+  .err { color: #b3261e; } .ok { color: #1a7f37; }
+</style>
+</head>
+<body>
+<h1>LibreSDAT – test podpisu</h1>
+<p>Projde stejnou cestou jako SDAT: připojení rozšíření, inicializace hostu, načtení
+certifikátů, výběr podepisujícího a <code>IcsxXadesSignDetached</code> (XAdES, detached).
+Nic se nikam neodesílá.</p>
+
+<p><button id="init">1. Připojit a inicializovat</button>
+   <button id="load" disabled>2. Načíst certifikáty</button></p>
+<p><select id="certs" disabled></select></p>
+<p>Data k podpisu (název souboru <input id="uri" value="vykaz.xml">):</p>
+<textarea id="data">&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;test&gt;LibreSDAT – zkušební data, žádný výkaz&lt;/test&gt;</textarea>
+<p><button id="sign" disabled>3. Podepsat</button>
+   <a id="dlData" hidden>stáhnout data</a> <a id="dlSig" hidden>stáhnout podpis</a></p>
+<div id="log"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const log = (text, cls) => {
+  const line = document.createElement("div");
+  line.textContent = new Date().toLocaleTimeString() + "  " + text;
+  if (cls) line.className = cls;
+  $("log").append(line);
+  $("log").scrollTop = $("log").scrollHeight;
+};
+const b64 = (text) => btoa(unescape(encodeURIComponent(text)));
+const unb64 = (data) => decodeURIComponent(escape(atob(data)));
+const fail = (what) => (e) => log(what + " selhalo: " + (e && (e.message || e.msg) || JSON.stringify(e)), "err");
+
+window.addEventListener("error", (e) => log("Chyba JS: " + e.message, "err"));
+window.addEventListener("unhandledrejection", (e) => log("Chyba JS: " + (e.reason && e.reason.message || e.reason), "err"));
+
+ICAPKIService.loggingLevel = 2;
+// Knihovna volá tento callback při každé změně stavu a bez něj spadne.
+const STATES = ["nečinný", "inicializace", "rozšíření OK", "host OK", "knihovna načtena", "připraveno"];
+ICAPKIService.m_stateChangedCallback = (s) => log("Stav: " + (STATES[s] || s));
+ICAPKIService.setHostExceptionCallbacks(
+  (num, msg) => log("Chyba hostu " + num + ": " + msg, "err"),
+  (fn, ex) => log("Výjimka " + fn + ": " + (ex && ex.message), "err"));
+ICAPKIService.setExceptionCallbacks(
+  (num, msg) => log("Chyba knihovny " + num + ": " + msg, "err"),
+  (fn, ex) => log("Výjimka " + fn + ": " + (ex && ex.message), "err"));
+ICAPKIService.m_curBrowser = ICAPKIService.m_browserEnum.FIREFOX;
+ICAPKIService.m_usedTech = ICAPKIService.m_techEnum.extension;
+
+$("init").onclick = () => {
+  if (typeof window.csConnectExtension !== "function") {
+    log("Rozšíření LibreSDAT na stránce není (chybí window.csConnectExtension).", "err");
+    return;
+  }
+  ICAPKIService.SetObjectState(1);
+  log("Připojuji rozšíření…");
+  const ok = ICAPKIService.ConnectExtension(async () => {
+    log("Rozšíření připojeno", "ok");
+    try {
+      await ICAClientSign.InitializeHostAsync();
+      log("InitHost OK", "ok");
+      await ICAClientSign.InitializeAsync();
+      log("Knihovna inicializována", "ok");
+      log("Verze: " + await ICAClientSign.getAboutAsync());
+      $("load").disabled = false;
+    } catch (e) { fail("Inicializace")(e); }
+  });
+  if (!ok) log("ConnectExtension vrátilo false", "err");
+};
+
+$("load").onclick = async () => {
+  // Během načítání (a dialogů hostu) nepustit druhé kliknutí, jinak by se seznam naplnil dvakrát.
+  $("load").disabled = true;
+  try {
+    const flags = ICAClientSign.CERTLOAD_SIGNING_FLAG;
+    const count = await ICAClientSign.certificateLoadUserKeyStoreAsync(0, flags);
+    log("Nalezeno certifikátů: " + count, count > 0 ? "ok" : "err");
+    const options = [];
+    for (let i = 0; i < count; i++) {
+      const [, pem] = await ICAClientSign.certificateEnumerateStoreAsync(i);
+      const cn = await ICAClientSign.certificateGetValueAsync(pem, ICAClientSign.CERTVAL_CN);
+      const issuer = await ICAClientSign.certificateGetValueAsync(pem, ICAClientSign.CERTVAL_ISSUER_DN);
+      const until = await ICAClientSign.certificateGetValueAsync(pem, ICAClientSign.CERTVAL_NOTAFTER);
+      options.push(new Option(cn + " — platný do " + until + " — " + issuer, pem));
+    }
+    $("certs").replaceChildren(...options);
+    $("certs").disabled = $("sign").disabled = count === 0;
+  } catch (e) { fail("Načtení certifikátů")(e); }
+  finally { $("load").disabled = false; }
+};
+
+$("sign").onclick = async () => {
+  try {
+    await ICAClientSign.signerSetCertificateAsync($("certs").value);
+    log("Podepisující certifikát nastaven", "ok");
+    const data = $("data").value;
+    const uri = $("uri").value;
+    const signature = await ICAClientSign.signXmlAsync(b64(data), uri, ICAClientSign.PROFILE_XAdES_BES);
+    let xml;
+    try { xml = unb64(signature); } catch (e) { xml = null; }
+    if (xml && xml.trimStart().startsWith("<")) {
+      log("Podpis vytvořen (" + xml.length + " znaků XML, vráceno jako base64)", "ok");
+    } else {
+      log("Host vrátil něco, co není base64 XML: " + String(signature).slice(0, 120), "err");
+      return;
+    }
+    const link = (el, content, name) => {
+      el.href = URL.createObjectURL(new Blob([content], { type: "application/xml" }));
+      el.download = name; el.hidden = false;
+    };
+    link($("dlData"), data, uri);
+    link($("dlSig"), xml, uri + ".xades.xml");
+  } catch (e) { fail("Podpis")(e); }
+};
+</script>
+</body>
+</html>

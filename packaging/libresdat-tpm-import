@@ -1,0 +1,100 @@
+#!/bin/sh
+# Import certifikátu s klíčem (.p12/.pfx) do TPM přes tpm2-pkcs11.
+# LibreSDAT pak token najde sám (modul je registrovaný v p11-kit) a klíč nikdy neopustí TPM.
+#
+# Potřebuje: tpm2-pkcs11, tpm2-pkcs11-tools (tpm2_ptool), openssl a přístup k /dev/tpmrm0
+# (skupina tss). tpm2-pkcs11-tools jsou potřeba jen pro tento import.
+#
+# Pozor: tpm2_ptool přebírá PINy jako argumenty, takže je po dobu jeho běhu vidí ostatní
+# procesy (/proc/*/cmdline). Spouštějte na počítači, kde nejste s nikým jiným.
+#
+# Kde klíč je: v TPM nic trvale uloženého nezůstane. Klíč je zašifrovaný klíčem, který existuje
+# jen uvnitř tohoto TPM, a uložený v ~/.tpm2_pkcs11/tpm2_pkcs11.sqlite3. Použít ho jde jen
+# v tomto počítači a jen s PINem. Při ztrátě obou PINů je klíč nepoužitelný (i pro vás);
+# smažete ho příkazem „tpm2_ptool rmtoken --label libresdat“ a naimportujete znovu ze zálohy.
+#
+# Použití: libresdat-tpm-import soubor.pfx [název-tokenu]
+set -eu
+
+PFX=${1:?Použití: $0 soubor.pfx [název-tokenu]}
+TOKEN=${2:-libresdat}
+KEYLABEL=$(basename "$PFX" | sed 's/\.[^.]*$//')
+export TPM2_PKCS11_TCTI=${TPM2_PKCS11_TCTI:-device:/dev/tpmrm0}
+
+for cmd in tpm2_ptool openssl; do
+    command -v "$cmd" >/dev/null || { echo "Chybí $cmd" >&2; exit 1; }
+done
+[ -r "$PFX" ] || { echo "Soubor $PFX nelze číst" >&2; exit 1; }
+[ -r /dev/tpmrm0 ] && [ -w /dev/tpmrm0 ] || { echo "Nemáte přístup k /dev/tpmrm0 (skupina tss, nové přihlášení)" >&2; exit 1; }
+
+umask 077
+TMP=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/libresdat-tpm.XXXXXX")
+cleanup() {
+    [ -f "$TMP/key.pem" ] && shred -u "$TMP/key.pem" 2>/dev/null
+    rm -rf "$TMP"
+    stty echo 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+ask() { # ask "výzva" -> skrytý vstup na stdout
+    printf '%s' "$1" >&2
+    stty -echo
+    read -r value
+    stty echo
+    printf '\n' >&2
+    printf '%s' "$value"
+}
+
+PASS=$(ask "Heslo k $PFX: ")
+pkcs12() { # heslo jde přes stdin, ne přes argumenty
+    printf '%s' "$PASS" | openssl pkcs12 -in "$PFX" -passin stdin "$@" 2>/dev/null ||
+        printf '%s' "$PASS" | openssl pkcs12 -legacy -in "$PFX" -passin stdin "$@"
+}
+pkcs12 -nocerts -nodes -out "$TMP/key.pem"
+pkcs12 -clcerts -nokeys -out "$TMP/cert.pem"
+PASS=
+
+# Typ a velikost klíče: TPM obvykle umí RSA 2048/3072 a ECC P-256/P-384.
+INFO=$(openssl pkey -in "$TMP/key.pem" -noout -text | head -1)
+case "$INFO" in
+    *"Private-Key: (2048 bit"*|*"Private-Key: (3072 bit"*) ALG=rsa ;;
+    *"Private-Key: (256 bit"*|*"Private-Key: (384 bit"*) ALG=ecc ;;
+    *) echo "Nepodporovaný klíč pro TPM: $INFO" >&2; exit 1 ;;
+esac
+SUBJECT=$(openssl x509 -in "$TMP/cert.pem" -noout -subject -nameopt utf8,sep_comma_plus)
+echo "Klíč: $INFO ($ALG)"
+echo "Certifikát: $SUBJECT"
+
+# Úložiště tpm2-pkcs11 (~/.tpm2_pkcs11) a primární klíč v TPM.
+PID=$(tpm2_ptool listprimaries 2>/dev/null | sed -n 's/.*id: *\([0-9]*\).*/\1/p' | head -1)
+if [ -z "$PID" ]; then
+    echo "Zakládám úložiště tpm2-pkcs11…"
+    # Primární klíč se odvozuje ze šablony při každém použití, do TPM se nic trvale nezapisuje.
+    tpm2_ptool init --transient-parent=tpm2-tools-default >/dev/null
+    PID=$(tpm2_ptool listprimaries | sed -n 's/.*id: *\([0-9]*\).*/\1/p' | head -1)
+fi
+
+if tpm2_ptool listtokens --pid="$PID" 2>/dev/null | grep -q "label: $TOKEN\$"; then
+    echo "Token „$TOKEN“ už existuje, klíč přidám do něj."
+    USERPIN=$(ask "PIN tokenu $TOKEN: ")
+else
+    echo "Zakládám token „$TOKEN“. Zvolte dva PINy:"
+    echo "  uživatelský PIN – zadáváte při podpisu,"
+    echo "  SO PIN – administrátorský, pro obnovu uživatelského PINu (uschovejte si ho)."
+    USERPIN=$(ask "Nový uživatelský PIN: ")
+    [ "$USERPIN" = "$(ask "Znovu uživatelský PIN: ")" ] || { echo "PINy se neshodují" >&2; exit 1; }
+    SOPIN=$(ask "Nový SO PIN: ")
+    [ "$SOPIN" = "$(ask "Znovu SO PIN: ")" ] || { echo "PINy se neshodují" >&2; exit 1; }
+    tpm2_ptool addtoken --pid="$PID" --label="$TOKEN" --sopin="$SOPIN" --userpin="$USERPIN" >/dev/null
+    SOPIN=
+fi
+
+tpm2_ptool import --label="$TOKEN" --key-label="$KEYLABEL" --userpin="$USERPIN" \
+    --privkey="$TMP/key.pem" --algorithm="$ALG" >/dev/null
+shred -u "$TMP/key.pem"
+tpm2_ptool addcert --label="$TOKEN" --key-label="$KEYLABEL" "$TMP/cert.pem" >/dev/null
+USERPIN=
+
+echo "Hotovo: klíč „$KEYLABEL“ je v TPM (token „$TOKEN“)."
+echo "V LibreSDAT ho najdete jako „Čipová karta – tpm2_pkcs11“."
+echo "Zálohu $PFX uschovejte mimo počítač; z TPM klíč dostat nejde."

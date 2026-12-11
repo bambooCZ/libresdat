@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "LibreSDAT",
+  "version": "0.1.0",
+  "description": "Podepisování vstupních zpráv SDAT ČNB ve Firefoxu na Linuxu, bez komponent I.CA.",
+  "permissions": ["nativeMessaging", "cookies"],
+  "host_permissions": ["https://*.cnb.cz/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.cnb.cz/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["content_script.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "libresdat@libresdat.extension",
+      "strict_min_version": "128.0"
+    }
+  }
+}
