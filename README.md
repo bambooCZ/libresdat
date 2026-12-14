@@ -72,25 +72,27 @@ Na Arch Linuxu: `pacman -S jdk-openjdk maven`. Na Debianu a Ubuntu:
 
 ## Instalace
 
-Každý merge do `main`, který mění rozšíření nebo host, vytvoří [release](https://github.com/bambooCZ/libresdat/releases)
-s podepsaným rozšířením (`libresdat-X.Y.Z.xpi`) a sestaveným hostem
-(`libresdat-host-X.Y.Z.jar`):
+Každý merge do `main`, který mění rozšíření nebo host, vytvoří
+[release](https://github.com/bambooCZ/libresdat/releases) se ZIPem
+`libresdat-X.Y.Z.zip`. Obsahuje sestavený host, rozšíření podepsané Mozillou
+a instalační skript:
 
 ```sh
-git clone https://github.com/bambooCZ/libresdat.git   # nebo zdrojový archiv z release
-cd libresdat
-./install.sh ~/Stažené/libresdat-host-X.Y.Z.jar
+unzip libresdat-X.Y.Z.zip
+cd libresdat-X.Y.Z
+./install.sh
 ```
 
-Pak ve Firefoxu otevřete `libresdat-X.Y.Z.xpi` (přetažením do okna nebo přes
-*Doplňky → ⚙ → Instalovat doplněk ze souboru…*).
-
-`install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
-(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba.
+`install.sh` zkopíruje host do `~/.local/share/libresdat/`, zaregistruje ho ve Firefoxu
+(`~/.mozilla/native-messaging-hosts/libresdat.json`) a otevře rozšíření ve Firefoxu.
+Stačí potvrdit instalaci doplňku. Root není potřeba a rozbalený adresář lze potom
+smazat. Novou verzi nainstalujete stejně, přepíše tu předchozí.
 
 ### Ze zdrojů
 
 ```sh
+git clone https://github.com/bambooCZ/libresdat.git
+cd libresdat
 mvn package        # vytvoří target/libresdat-host.jar
 ./install.sh
 ```

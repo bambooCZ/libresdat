@@ -83,15 +83,26 @@ jobs:
           for f in dist/*.xpi; do [ "$f" = "$xpi" ] || mv "$f" "$xpi"; done
           test -f "$xpi"
 
+      - name: Balíček
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pkg="libresdat-$VERSION"
+          mkdir -p "dist/$pkg/packaging"
+          cp target/libresdat-host.jar "dist/$pkg/libresdat-host.jar"
+          cp "dist/libresdat-$VERSION.xpi" "dist/$pkg/libresdat.xpi"
+          cp install.sh README.md LICENSE "dist/$pkg/"
+          cp packaging/* "dist/$pkg/packaging/"
+          (cd dist && zip -r -X "$pkg.zip" "$pkg")
+          unzip -l "dist/$pkg.zip"
+
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          cp target/libresdat-host.jar "dist/libresdat-host-$VERSION.jar"
           gh release create "v$VERSION" \
             --target "$GITHUB_SHA" \
             --title "LibreSDAT $VERSION" \
             --generate-notes \
-            "dist/libresdat-$VERSION.xpi" \
-            "dist/libresdat-host-$VERSION.jar"
+            "dist/libresdat-$VERSION.zip"
