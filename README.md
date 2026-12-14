@@ -45,14 +45,24 @@ stránka SDAT ──▶ rozšíření LibreSDAT ──▶ nativní host LibreSDA
   ve formátu **XAdES Baseline-B, detached, SHA-256**, který SDAT vyžaduje. Používá
   knihovnu [EU DSS](https://github.com/esig/dss).
 
+**Oprávnění rozšíření** a k čemu je potřebuje:
+
+| Oprávnění | Proč |
+|---|---|
+| `nativeMessaging` | spojení s nativním hostem LibreSDAT |
+| `cookies` | některá volání knihovny I.CA předávají hostu cookies stránky SDAT |
+| `declarativeNetRequest` | hlavička `User-Agent` Chromu na `sdat.cnb.cz` a `sdatt.cnb.cz` |
+| přístup k `*.cnb.cz` | rozhraní pro knihovnu I.CA na stránkách ČNB |
+| přístup k `localhost`, `127.0.0.1` | jen [testovací stránka](#vyzkoušení-bez-sdat) na portu 8765 |
+
 ## Požadavky
 
 - **Java 17 nebo novější** (za běhu),
 - **Maven 3** (jen pro sestavení),
 - **Firefox 128 nebo novější**.
 
-Chrome a Edge podporované nejsou: knihovna I.CA v nich hledá rozšíření podle pevného ID
-od I.CA.
+Rozšíření je zatím jen pro Firefox. V Chrome a Edge knihovna I.CA hledá rozšíření podle
+pevného ID od I.CA, takže by naše rozšíření nenašla.
 
 Na Arch Linuxu: `pacman -S jdk-openjdk maven`. Na Debianu a Ubuntu:
 `apt install openjdk-17-jdk maven`.
@@ -132,7 +142,8 @@ Stránka načte originální knihovnu I.CA z webu I.CA a projde stejnou cestou j
 připojení rozšíření, inicializaci, výběr certifikátu a podpis `IcsxXadesSignDetached`.
 Data i podpis pak jde stáhnout a ověřit. Nic se nikam neodesílá.
 
-Kvůli téhle stránce rozšíření běží i na `localhost` a `127.0.0.1`.
+Kvůli téhle stránce rozšíření běží i na `localhost` a `127.0.0.1`. Rozhraní
+k podepisování ale zpřístupní jen na portu 8765; jiné lokální aplikace ho nedostanou.
 
 ## Ladění
 
