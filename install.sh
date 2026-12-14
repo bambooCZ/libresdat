@@ -47,12 +47,10 @@ echo "Host nainstalován do $DEST"
 echo "Manifest pro Firefox: $MANIFEST_DIR/libresdat.json"
 
 if [ -f "$XPI" ]; then
-    if command -v firefox >/dev/null 2>&1; then
-        echo "Otevírám rozšíření ve Firefoxu – potvrďte instalaci doplňku."
-        firefox "$XPI" >/dev/null 2>&1 &
-    else
-        echo "Rozšíření: otevřete ve Firefoxu $XPI"
-    fi
+    echo
+    echo "Zbývá přidat rozšíření do Firefoxu:"
+    echo "  about:addons → ⚙ → Instalovat doplněk ze souboru… → $XPI"
+    echo "  (nebo soubor přetáhněte do okna Firefoxu)"
 else
     echo "Rozšíření (vývoj): about:debugging → Tento Firefox → Načíst dočasný doplněk → $SRC/extension/manifest.json"
 fi

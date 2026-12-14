@@ -35,11 +35,12 @@ Potřebujete **Javu 17 nebo novější** a **Firefox 140 nebo novější**
    ./install.sh
    ```
 
-3. Firefox otevře rozšíření LibreSDAT, potvrďte jeho přidání.
+3. Ve Firefoxu přidejte rozšíření: `about:addons` → ⚙ → *Instalovat doplněk ze souboru…*
+   → `libresdat/libresdat.xpi` (nebo soubor přetáhněte do okna Firefoxu) a potvrďte.
 
 `install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
-(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba a rozbalený
-adresář pak můžete smazat. Novou verzi nainstalujete stejně, přepíše tu předchozí.
+(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba. Po přidání
+rozšíření můžete rozbalený adresář smazat. Novou verzi nainstalujete stejně, přepíše tu předchozí.
 Číslo verze je v souboru `VERSION` v rozbaleném adresáři; starší verze najdete
 v [seznamu release](https://github.com/bambooCZ/libresdat/releases).
 
