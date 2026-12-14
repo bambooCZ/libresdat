@@ -3,7 +3,7 @@
  * LibreSDAT – background.
  *
  * Každá stránka (spojení z content scriptu) dostane vlastní instanci nativního hostu
- * „libresdat“. Direktivy, které obsluhuje samo rozšíření (připojení, verze, cookies),
+ * „libresdat“. Direktivy, které obsluhuje samo rozšíření (připojení, verze),
  * vyřídíme tady; vše ostatní jde beze změny hostu a jeho odpovědi zpět stránce.
  */
 
@@ -12,7 +12,6 @@ const ERR_HOST_UNAVAILABLE = 11001;
 const ERR_COOKIE = 11008;
 
 const encodeB64 = (text) => btoa(unescape(encodeURIComponent(text)));
-const decodeB64 = (b64) => decodeURIComponent(escape(atob(b64)));
 
 function errorMessage(number, text) {
   return { type: "error", number, content: encodeB64("LibreSDAT: " + text) };
@@ -40,21 +39,7 @@ browser.runtime.onConnect.addListener((page) => {
     return native;
   };
 
-  // Rozšíření ČNB umí doplnit do volání hodnoty cookies stránky; chováme se stejně.
-  async function withCookies(m) {
-    const call = JSON.parse(decodeB64(m.content));
-    const wanted = JSON.parse(call.function.inParamsVal[0]); // [{url, name}, ...]
-    const parts = [];
-    for (const w of wanted) {
-      const c = await browser.cookies.get(w);
-      if (!c) throw new Error("cookie " + w.name + " nenalezena");
-      parts.push(c.name + "=" + c.value);
-    }
-    call.function.inParamsVal[0] = parts.join("; ");
-    return { ...m, type: "call", content: encodeB64(JSON.stringify(call)) };
-  }
-
-  page.onMessage.addListener(async (m) => {
+  page.onMessage.addListener((m) => {
     if (m.type === "directive") {
       if (m.content === "connectExtension") {
         send({ type: "directive", content: "connectExtension" });
@@ -65,12 +50,13 @@ browser.runtime.onConnect.addListener((page) => {
         return;
       }
       if (m.purpose === "cookie") {
-        try {
-          m = await withCookies(m);
-        } catch (e) {
-          send(errorMessage(ERR_COOKIE, "nelze načíst cookie: " + e.message));
-          return;
-        }
+        // Rozšíření ČNB umí na žádost stránky vložit do volání hodnoty cookies (i HttpOnly).
+        // SDAT to při podpisu nepoužívá, a tak to LibreSDAT záměrně neumí: žádná stránka
+        // nedostane přes rozšíření cookies do nativní aplikace. Kdyby to SDAT začal
+        // vyžadovat, uvidí se tahle chyba.
+        console.warn("LibreSDAT: stránka žádá o předání cookies, to není podporováno");
+        send(errorMessage(ERR_COOKIE, "předávání cookies není podporováno"));
+        return;
       }
     }
     nativePort().postMessage(m);

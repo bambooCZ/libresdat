@@ -5,7 +5,6 @@
   "description": "Podepisování vstupních zpráv SDAT ČNB ve Firefoxu na Linuxu, bez komponent I.CA.",
   "permissions": [
     "nativeMessaging",
-    "cookies",
     "declarativeNetRequest"
   ],
   "host_permissions": [

@@ -50,10 +50,13 @@ stránka SDAT ──▶ rozšíření LibreSDAT ──▶ nativní host LibreSDA
 | Oprávnění | Proč |
 |---|---|
 | `nativeMessaging` | spojení s nativním hostem LibreSDAT |
-| `cookies` | některá volání knihovny I.CA předávají hostu cookies stránky SDAT |
 | `declarativeNetRequest` | hlavička `User-Agent` Chromu na `sdat.cnb.cz` a `sdatt.cnb.cz` |
 | přístup k `*.cnb.cz` | rozhraní pro knihovnu I.CA na stránkách ČNB |
 | přístup k `localhost`, `127.0.0.1` | jen [testovací stránka](#vyzkoušení-bez-sdat) na portu 8765 |
+
+Oprávnění `cookies` rozšíření nemá. Oficiální rozšíření ČNB umí na žádost stránky předat
+nativní aplikaci cookies přihlášení; SDAT to při podpisu nepoužívá a LibreSDAT to záměrně
+nedělá.
 
 ## Požadavky
 
