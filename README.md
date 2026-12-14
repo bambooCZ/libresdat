@@ -7,11 +7,6 @@ a bez Windows.
 Linux. It replaces the Windows/macOS-only I.CA browser components with an open
 implementation of the same protocol.*
 
-> **Stav: experimentální.** Na testovacím prostředí SDAT (SDATT) prošel celý postup:
-> podpis vstupní zprávy ve Firefoxu, odeslání a zpracování ve stavu `DOKONCENO`.
-> V produkčním SDAT zatím vyzkoušený není. Dokud nebude ověřený delší dobu, nechte si
-> pro odevzdávání výkazů záložní cestu (utilitu ČNB nebo podporované prostředí).
-
 > **Upozornění.** LibreSDAT je nezávislý open-source projekt. Není spojený s Českou národní
 > bankou ani s První certifikační autoritou, a.s. (I.CA), nevznikl s jejich spoluprací
 > a nemají ho schválený ani podporovaný. Názvy SDAT, ČNB a I.CA jsou v projektu uvedeny
@@ -24,6 +19,39 @@ implementation of the same protocol.*
 > Software se poskytuje bez jakékoli záruky (viz [Licence](#licence)). Za správné
 > a včasné odevzdání výkazů odpovídá vykazující osoba; s problémy LibreSDAT se
 > neobracejte na podporu ČNB ani I.CA, ale [založte issue](https://github.com/bambooCZ/libresdat/issues).
+
+## Instalace
+
+Potřebujete **Javu 17 nebo novější** a **Firefox 140 nebo novější**
+(Arch: `pacman -S jre-openjdk`, Debian/Ubuntu: `apt install openjdk-17-jre`).
+
+1. Stáhněte **[libresdat.zip](https://github.com/bambooCZ/libresdat/releases/latest/download/libresdat.zip)**
+   (vždy nejnovější verze).
+2. Rozbalte a spusťte instalaci:
+
+   ```sh
+   unzip libresdat.zip
+   cd libresdat
+   ./install.sh
+   ```
+
+3. Firefox otevře rozšíření LibreSDAT, potvrďte jeho přidání.
+
+`install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
+(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba a rozbalený
+adresář pak můžete smazat. Novou verzi nainstalujete stejně, přepíše tu předchozí.
+Číslo verze je v souboru `VERSION` v rozbaleném adresáři; starší verze najdete
+v [seznamu release](https://github.com/bambooCZ/libresdat/releases).
+
+Rozšíření I.CA pro Firefox nesmí být nainstalované současně s LibreSDAT, protože obě
+poskytují stránce stejné rozhraní.
+
+## Stav
+
+**Experimentální.** Na testovacím prostředí SDAT (SDATT) prošel celý postup:
+podpis vstupní zprávy ve Firefoxu, odeslání a zpracování ve stavu `DOKONCENO`.
+V produkčním SDAT zatím vyzkoušený není. Dokud nebude ověřený delší dobu, nechte si
+pro odevzdávání výkazů záložní cestu (utilitu ČNB nebo podporované prostředí).
 
 ## Jak to funguje
 
@@ -70,36 +98,22 @@ pevného ID od I.CA, takže by naše rozšíření nenašla.
 Na Arch Linuxu: `pacman -S jdk-openjdk maven`. Na Debianu a Ubuntu:
 `apt install openjdk-17-jdk maven`.
 
-## Instalace
+## Sestavení ze zdrojů
 
-Každý merge do `main`, který mění rozšíření nebo host, vytvoří [release](https://github.com/bambooCZ/libresdat/releases)
-s podepsaným rozšířením (`libresdat-X.Y.Z.xpi`) a sestaveným hostem
-(`libresdat-host-X.Y.Z.jar`):
+Release se sestavuje automaticky (`.github/workflows/release.yml`) po každém merge
+do `main`, který mění rozšíření nebo host; rozšíření přitom podepíše Mozilla.
+Ručně:
 
 ```sh
-git clone https://github.com/bambooCZ/libresdat.git   # nebo zdrojový archiv z release
+git clone https://github.com/bambooCZ/libresdat.git
 cd libresdat
-./install.sh ~/Stažené/libresdat-host-X.Y.Z.jar
-```
-
-Pak ve Firefoxu otevřete `libresdat-X.Y.Z.xpi` (přetažením do okna nebo přes
-*Doplňky → ⚙ → Instalovat doplněk ze souboru…*).
-
-`install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
-(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba.
-
-### Ze zdrojů
-
-```sh
 mvn package        # vytvoří target/libresdat-host.jar
 ./install.sh
 ```
 
-Rozšíření ze zdrojů se načítá jako dočasný doplněk: `about:debugging` → *Tento Firefox* →
-*Načíst dočasný doplněk…* → `extension/manifest.json`. Firefox ho po restartu odebere.
-
-Rozšíření I.CA pro Firefox nesmí být nainstalované současně s LibreSDAT, protože obě
-poskytují stránce stejné rozhraní.
+Kromě Javy je potřeba **Maven 3**. Rozšíření ze zdrojů se načítá jako dočasný doplněk:
+`about:debugging` → *Tento Firefox* → *Načíst dočasný doplněk…* →
+`extension/manifest.json`. Firefox ho po restartu odebere.
 
 ## Certifikáty
 

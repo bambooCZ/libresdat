@@ -1,17 +1,32 @@
 #!/bin/sh
-# Instalace LibreSDAT pro aktuálního uživatele (Firefox).
-#   ze zdrojů:     mvn -q package && ./install.sh
-#   z release:     ./install.sh libresdat-host-X.Y.Z.jar
+# Instalace LibreSDAT pro aktuálního uživatele (Firefox). Root není potřeba.
+#
+#   z release:   rozbalte libresdat.zip a spusťte ./install.sh
+#   ze zdrojů:   mvn -q package && ./install.sh
+#
+# Host se zkopíruje do ~/.local/share/libresdat, takže rozbalený adresář
+# můžete po instalaci smazat.
 set -eu
 
 SRC=$(dirname "$(readlink -f "$0")")
-JAR=${1:-$SRC/target/libresdat-host.jar}
 DEST=${XDG_DATA_HOME:-$HOME/.local/share}/libresdat
 MANIFEST_DIR=$HOME/.mozilla/native-messaging-hosts
 
+if [ $# -gt 0 ]; then
+    JAR=$1                                  # JAR zadaný ručně
+elif [ -f "$SRC/libresdat-host.jar" ]; then
+    JAR=$SRC/libresdat-host.jar             # rozbalený release
+else
+    JAR=$SRC/target/libresdat-host.jar      # sestaveno ze zdrojů
+fi
+XPI=$SRC/libresdat.xpi
+
 if [ ! -f "$JAR" ]; then
-    echo "Chybí $JAR – nejdřív spusťte mvn -q package, nebo zadejte JAR z release" >&2
+    echo "Chybí $JAR – ze zdrojů nejdřív spusťte: mvn -q package" >&2
     exit 1
+fi
+if ! command -v java >/dev/null 2>&1; then
+    echo "Upozornění: java není v PATH. LibreSDAT potřebuje Javu 17 nebo novější." >&2
 fi
 
 mkdir -p "$DEST" "$MANIFEST_DIR"
@@ -30,5 +45,14 @@ EOF
 
 echo "Host nainstalován do $DEST"
 echo "Manifest pro Firefox: $MANIFEST_DIR/libresdat.json"
-echo "Rozšíření: libresdat-X.Y.Z.xpi z GitHub Releases otevřete ve Firefoxu"
-echo "  (pro vývoj: about:debugging → Tento Firefox → Načíst dočasný doplněk → $SRC/extension/manifest.json)"
+
+if [ -f "$XPI" ]; then
+    if command -v firefox >/dev/null 2>&1; then
+        echo "Otevírám rozšíření ve Firefoxu – potvrďte instalaci doplňku."
+        firefox "$XPI" >/dev/null 2>&1 &
+    else
+        echo "Rozšíření: otevřete ve Firefoxu $XPI"
+    fi
+else
+    echo "Rozšíření (vývoj): about:debugging → Tento Firefox → Načíst dočasný doplněk → $SRC/extension/manifest.json"
+fi
