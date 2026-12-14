@@ -1,0 +1,97 @@
+# Každý merge do main, který mění rozšíření nebo host (viz paths), vyrobí release:
+# sestaví host, podepíše rozšíření na AMO (unlisted) a založí GitHub Release s .xpi a .jar.
+#
+# Verze: MAJOR.MINOR z extension/manifest.json + pořadové číslo běhu, např. 0.1.17.
+# AMO přijme každou verzi jen jednou a musí růst, proto ji neurčuje commit, ale běh.
+# Novou hlavní/vedlejší verzi nastavíte změnou "version" v manifestu (třetí číslo se ignoruje).
+#
+# Klíč k AMO je v environmentu "amo" (Settings → Environments), secrets
+# AMO_JWT_ISSUER a AMO_JWT_SECRET. Environment omezte na větev main.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    # Jen změny, které mění rozšíření nebo host. Samotné README, testovací stránka
+    # a podobně release nevyrábějí.
+    paths:
+      - "extension/**"
+      - "src/**"
+      - "pom.xml"
+      - "packaging/**"
+      - "install.sh"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: amo
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Verze
+        id: version
+        run: |
+          base=$(jq -r .version extension/manifest.json | cut -d. -f1,2)
+          version="$base.$GITHUB_RUN_NUMBER"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Verze $version"
+          # Jen pro tento běh, necommituje se.
+          jq --arg v "$version" '.version = $v' extension/manifest.json > manifest.tmp
+          mv manifest.tmp extension/manifest.json
+          sed -i "s/VERSION = \"[^\"]*\"/VERSION = \"$version\"/" \
+            src/main/java/cz/libresdat/host/Version.java
+          mvn -B -q versions:set -DnewVersion="$version" -DgenerateBackupPoms=false
+
+      - name: Sestavení hostu
+        run: mvn -B package
+
+      - name: Kontrola rozšíření
+        run: npx --yes web-ext@10.10.0 lint --source-dir extension
+
+      - name: Podpis rozšíření na AMO (unlisted)
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          npx --yes web-ext@10.10.0 sign \
+            --channel unlisted \
+            --source-dir extension \
+            --artifacts-dir dist \
+            --approval-timeout 900000
+          xpi="dist/libresdat-${{ steps.version.outputs.version }}.xpi"
+          for f in dist/*.xpi; do [ "$f" = "$xpi" ] || mv "$f" "$xpi"; done
+          test -f "$xpi"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cp target/libresdat-host.jar "dist/libresdat-host-$VERSION.jar"
+          gh release create "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "LibreSDAT $VERSION" \
+            --generate-notes \
+            "dist/libresdat-$VERSION.xpi" \
+            "dist/libresdat-host-$VERSION.jar"

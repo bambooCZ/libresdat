@@ -70,21 +70,33 @@ pevného ID od I.CA, takže by naše rozšíření nenašla.
 Na Arch Linuxu: `pacman -S jdk-openjdk maven`. Na Debianu a Ubuntu:
 `apt install openjdk-17-jdk maven`.
 
-## Sestavení a instalace
+## Instalace
+
+Každý merge do `main`, který mění rozšíření nebo host, vytvoří [release](https://github.com/bambooCZ/libresdat/releases)
+s podepsaným rozšířením (`libresdat-X.Y.Z.xpi`) a sestaveným hostem
+(`libresdat-host-X.Y.Z.jar`):
 
 ```sh
-git clone https://github.com/bambooCZ/libresdat.git
+git clone https://github.com/bambooCZ/libresdat.git   # nebo zdrojový archiv z release
 cd libresdat
-mvn package        # vytvoří target/libresdat-host.jar
-./install.sh       # nainstaluje host pro aktuálního uživatele
+./install.sh ~/Stažené/libresdat-host-X.Y.Z.jar
 ```
+
+Pak ve Firefoxu otevřete `libresdat-X.Y.Z.xpi` (přetažením do okna nebo přes
+*Doplňky → ⚙ → Instalovat doplněk ze souboru…*).
 
 `install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
 (`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba.
 
-Rozšíření zatím není podepsané, proto se ve Firefoxu načítá jako dočasný doplněk:
-`about:debugging` → *Tento Firefox* → *Načíst dočasný doplněk…* →
-`extension/manifest.json`. Dočasný doplněk Firefox po restartu odebere.
+### Ze zdrojů
+
+```sh
+mvn package        # vytvoří target/libresdat-host.jar
+./install.sh
+```
+
+Rozšíření ze zdrojů se načítá jako dočasný doplněk: `about:debugging` → *Tento Firefox* →
+*Načíst dočasný doplněk…* → `extension/manifest.json`. Firefox ho po restartu odebere.
 
 Rozšíření I.CA pro Firefox nesmí být nainstalované současně s LibreSDAT, protože obě
 poskytují stránce stejné rozhraní.
@@ -148,6 +160,39 @@ Data i podpis pak jde stáhnout a ověřit. Nic se nikam neodesílá.
 Kvůli téhle stránce rozšíření běží i na `localhost` a `127.0.0.1`. Rozhraní
 k podepisování ale zpřístupní jen na portu 8765; jiné lokální aplikace ho nedostanou.
 
+## Bezpečnost
+
+**Proti čemu LibreSDAT chrání:**
+
+- Rozhraní k podepisování dostanou jen stránky `*.cnb.cz` (a testovací stránka na
+  `localhost:8765`), ne jiné weby ani jiné lokální aplikace.
+- Rozšíření nemá oprávnění ke cookies a nic neodesílá mimo počítač. Data jdou jen
+  do lokálního hostu, zprávu do SDAT odesílá stránka.
+- Každý podpis potvrzujete v dialogu hostu (výběr certifikátu, heslo nebo PIN).
+- Hesla a podepisovaná data se nezapisují do logu.
+- Rozšíření z [release](https://github.com/bambooCZ/libresdat/releases) je podepsané
+  Mozillou a Firefox jeho podpis ověřuje.
+
+**Proti čemu nechrání: škodlivý program spuštěný pod vaším účtem.** Takový program
+může všechno, co můžete vy:
+
+- přepsat nainstalovaný host v `~/.local/share/libresdat` nebo podstrčit vlastní manifest
+  do `~/.mozilla/native-messaging-hosts`, a pak odchytit heslo, PIN nebo data k podpisu.
+  Firefox nemá způsob, jak spuštění změněného hostu odmítnout;
+- přečíst soubor `.p12` nebo úložiště NSS a heslo z klíčenky. Klíčenka je po přihlášení
+  odemčená pro všechny programy pod vaším účtem, takže klíč ukradne hned, aniž by čekal
+  na podpis;
+- zachytit stisky kláves v dialozích hostu. Ty běží v Javě přes XWayland a v X11 může
+  číst klávesy jiných oken kterýkoli X11 program.
+
+U klíče v souboru (`.p12`, NSS, TPM přes tpm2-pkcs11 se softwarovým PINem) tak
+kompromitace účtu znamená kompromitaci klíče. Nejlepší ochranou je **klíč na čipové
+kartě**: z karty ho nikdo nevytáhne a útočník by mohl nanejvýš podepisovat, dokud je
+karta ve čtečce a zná PIN. **Čtečka s PIN padem** zabrání i krádeži PINu, protože PIN
+pak počítačem vůbec neprochází.
+
+Projekt je experimentální a tato rizika zatím nijak dál neřeší.
+
 ## Ladění
 
 Host zapisuje každé volání do `~/.local/state/libresdat/host.log`. Hesla, obsah
@@ -158,8 +203,7 @@ Funkce knihovny I.CA, které LibreSDAT ještě neumí, najdete v logu jako
 ## Co zatím neumí
 
 - podpisy CAdES a PAdES, šifrování, časová razítka,
-- jiné prohlížeče než Firefox,
-- podepsané rozšíření (zatím jen dočasný doplněk).
+- jiné prohlížeče než Firefox.
 
 ## Odinstalace
 
