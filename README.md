@@ -72,7 +72,7 @@ Na Arch Linuxu: `pacman -S jdk-openjdk maven`. Na Debianu a Ubuntu:
 
 ## Instalace
 
-Každý merge do `main` vytvoří [release](https://github.com/bambooCZ/libresdat/releases)
+Každý merge do `main`, který mění rozšíření nebo host, vytvoří [release](https://github.com/bambooCZ/libresdat/releases)
 s podepsaným rozšířením (`libresdat-X.Y.Z.xpi`) a sestaveným hostem
 (`libresdat-host-X.Y.Z.jar`):
 

@@ -1,4 +1,4 @@
-# Každý push do main (tedy každý merge PR) vyrobí release:
+# Každý merge do main, který mění rozšíření nebo host (viz paths), vyrobí release:
 # sestaví host, podepíše rozšíření na AMO (unlisted) a založí GitHub Release s .xpi a .jar.
 #
 # Verze: MAJOR.MINOR z extension/manifest.json + pořadové číslo běhu, např. 0.1.17.
@@ -13,6 +13,15 @@ name: Release
 on:
   push:
     branches: [main]
+    # Jen změny, které mění rozšíření nebo host. Samotné README, testovací stránka
+    # a podobně release nevyrábějí.
+    paths:
+      - "extension/**"
+      - "src/**"
+      - "pom.xml"
+      - "packaging/**"
+      - "install.sh"
+      - ".github/workflows/release.yml"
 
 permissions:
   contents: read
