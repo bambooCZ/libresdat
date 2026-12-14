@@ -19,7 +19,8 @@ final class CertInfo {
     /** Hodnoty výčtu CERTVAL_* z ICAClientSign.js. */
     private static final String[] PARTS = {
         null, "SN_DEC", "SN_HEX", "CN", "SUBJECT_DN", "ISSUER_DN", "CHECK_VALIDITY",
-        "DAYS_TO_NOTAFTER", "NOTBEFORE", "NOTAFTER", null, "QUALIFIED", "QUALIFIED_ON_QSCD",
+        "DAYS_TO_NOTAFTER", "NOTBEFORE", "NOTAFTER", "SHA1_HASH_HEX", "QUALIFIED", "QUALIFIED_ON_QSCD",
+        "IK_MPSV", "CHECK_SHA256_SUPPORT", "ICA_CARD_NUMBER",
     };
 
     private static final String OID_QC_STATEMENTS = "1.3.6.1.5.5.7.1.3";
@@ -76,6 +77,15 @@ final class CertInfo {
                 return formatDate(cert.getNotBefore());
             case "NOTAFTER":
                 return formatDate(cert.getNotAfter());
+            case "SHA1_HASH_HEX":
+                // Otisk (thumbprint) certifikátu, jak ho ukazují Windows: SHA-1 z DER, hex velkými.
+                return sha1Hex(cert);
+            case "CHECK_SHA256_SUPPORT":
+                return "1";
+            case "IK_MPSV":
+            case "ICA_CARD_NUMBER":
+                // Identifikátor MPSV a číslo karty I.CA nemáme odkud vzít.
+                return "";
             case "QUALIFIED":
                 return cert.getExtensionValue(OID_QC_STATEMENTS) != null ? "1" : "0";
             case "QUALIFIED_ON_QSCD":
@@ -83,6 +93,16 @@ final class CertInfo {
             default:
                 Log.warn("Neznámá položka certifikátu: " + name);
                 return "";
+        }
+    }
+
+    private static String sha1Hex(X509Certificate cert) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-1").digest(cert.getEncoded());
+            return java.util.HexFormat.of().withUpperCase().formatHex(digest);
+        } catch (java.security.GeneralSecurityException e) {
+            Log.warn("Otisk certifikátu nelze spočítat: " + e.getMessage());
+            return "";
         }
     }
 

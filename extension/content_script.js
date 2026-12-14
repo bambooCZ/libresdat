@@ -45,8 +45,21 @@ function csPostMessage(m) {
   port.postMessage(plain(m));
 }
 
-exportFunction(csConnectExtension, window, { defineAs: "csConnectExtension" });
-exportFunction(csPostMessage, window, { defineAs: "csPostMessage" });
+/*
+ * Manifest pouští content script i na localhost (kvůli testovací stránce), ale Firefox
+ * v match patternu neumí omezit port. Rozhraní k podepisování proto dostane jen ČNB
+ * a testovací stránka z test/serve.sh (port 8765), ne libovolná lokální aplikace.
+ */
+const TEST_PAGE_PORT = "8765";
+const signingAllowed = location.protocol === "https:"
+  ? location.hostname === "cnb.cz" || location.hostname.endsWith(".cnb.cz")
+  : (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+    && location.port === TEST_PAGE_PORT;
+
+if (signingAllowed) {
+  exportFunction(csConnectExtension, window, { defineAs: "csConnectExtension" });
+  exportFunction(csPostMessage, window, { defineAs: "csPostMessage" });
+}
 
 /*
  * SDAT pouští do ICAPKIService.js jen Chrome a Edge (podle User-Agentu). Když Firefox
@@ -111,7 +124,7 @@ function exposeChromeRuntime() {
   page.chrome = chromeObj;
 }
 
-exposeChromeRuntime();
+if (signingAllowed) exposeChromeRuntime();
 
 /*
  * Na doménách SDAT se stránce hlásíme jako Chrome na Windows (viz sdat_ua.js).
