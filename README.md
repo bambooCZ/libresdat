@@ -13,8 +13,13 @@ implementation of the same protocol.*
 > jen proto, aby bylo jasné, s čím je kompatibilní. LibreSDAT neobsahuje ani nešíří kód
 > ČNB ani I.CA; implementuje protokol, který používají jejich veřejně dostupné skripty,
 > za účelem interoperability. Na doménách SDAT se rozšíření prohlížeči hlásí jako Chrome
-> (viz [Jak to funguje](#jak-to-funguje)), protože SDAT jiné prohlížeče odmítá; data
-> i podpis jsou přitom stejné jako z podporovaného prohlížeče.
+> (viz [Jak to funguje](#jak-to-funguje)), protože SDAT jiné prohlížeče odmítá. Podpis
+> má formát, který SDAT vyžaduje (XAdES Baseline-B, detached, SHA-256).
+>
+> ČNB sama připouští, že podpis lze vytvořit libovolným programem, který dokáže vytvořit
+> podpis požadovaných parametrů: viz
+> [Vytváření podpisů pro SDAT](https://www.cnb.cz/cs/statistika/sdat/sdat-podpis/),
+> kapitola *O programu*.
 >
 > Software se poskytuje bez jakékoli záruky (viz [Licence](#licence)). Za správné
 > a včasné odevzdání výkazů odpovídá vykazující osoba; s problémy LibreSDAT se
