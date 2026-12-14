@@ -70,21 +70,33 @@ pevného ID od I.CA, takže by naše rozšíření nenašla.
 Na Arch Linuxu: `pacman -S jdk-openjdk maven`. Na Debianu a Ubuntu:
 `apt install openjdk-17-jdk maven`.
 
-## Sestavení a instalace
+## Instalace
+
+Každý merge do `main` vytvoří [release](https://github.com/bambooCZ/libresdat/releases)
+s podepsaným rozšířením (`libresdat-X.Y.Z.xpi`) a sestaveným hostem
+(`libresdat-host-X.Y.Z.jar`):
 
 ```sh
-git clone https://github.com/bambooCZ/libresdat.git
+git clone https://github.com/bambooCZ/libresdat.git   # nebo zdrojový archiv z release
 cd libresdat
-mvn package        # vytvoří target/libresdat-host.jar
-./install.sh       # nainstaluje host pro aktuálního uživatele
+./install.sh ~/Stažené/libresdat-host-X.Y.Z.jar
 ```
+
+Pak ve Firefoxu otevřete `libresdat-X.Y.Z.xpi` (přetažením do okna nebo přes
+*Doplňky → ⚙ → Instalovat doplněk ze souboru…*).
 
 `install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
 (`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba.
 
-Rozšíření zatím není podepsané, proto se ve Firefoxu načítá jako dočasný doplněk:
-`about:debugging` → *Tento Firefox* → *Načíst dočasný doplněk…* →
-`extension/manifest.json`. Dočasný doplněk Firefox po restartu odebere.
+### Ze zdrojů
+
+```sh
+mvn package        # vytvoří target/libresdat-host.jar
+./install.sh
+```
+
+Rozšíření ze zdrojů se načítá jako dočasný doplněk: `about:debugging` → *Tento Firefox* →
+*Načíst dočasný doplněk…* → `extension/manifest.json`. Firefox ho po restartu odebere.
 
 Rozšíření I.CA pro Firefox nesmí být nainstalované současně s LibreSDAT, protože obě
 poskytují stránce stejné rozhraní.
@@ -158,8 +170,7 @@ Funkce knihovny I.CA, které LibreSDAT ještě neumí, najdete v logu jako
 ## Co zatím neumí
 
 - podpisy CAdES a PAdES, šifrování, časová razítka,
-- jiné prohlížeče než Firefox,
-- podepsané rozšíření (zatím jen dočasný doplněk).
+- jiné prohlížeče než Firefox.
 
 ## Odinstalace
 

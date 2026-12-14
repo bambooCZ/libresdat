@@ -1,16 +1,16 @@
 #!/bin/sh
 # Instalace LibreSDAT pro aktuálního uživatele (Firefox).
-#   1. sestaví host:   mvn -q package
-#   2. spusťte:        ./install.sh
+#   ze zdrojů:     mvn -q package && ./install.sh
+#   z release:     ./install.sh libresdat-host-X.Y.Z.jar
 set -eu
 
 SRC=$(dirname "$(readlink -f "$0")")
-JAR=$SRC/target/libresdat-host.jar
+JAR=${1:-$SRC/target/libresdat-host.jar}
 DEST=${XDG_DATA_HOME:-$HOME/.local/share}/libresdat
 MANIFEST_DIR=$HOME/.mozilla/native-messaging-hosts
 
 if [ ! -f "$JAR" ]; then
-    echo "Chybí $JAR – nejdřív spusťte: mvn -q package" >&2
+    echo "Chybí $JAR – nejdřív spusťte mvn -q package, nebo zadejte JAR z release" >&2
     exit 1
 fi
 
@@ -30,4 +30,5 @@ EOF
 
 echo "Host nainstalován do $DEST"
 echo "Manifest pro Firefox: $MANIFEST_DIR/libresdat.json"
-echo "Rozšíření: about:debugging → Tento Firefox → Načíst dočasný doplněk → $SRC/extension/manifest.json"
+echo "Rozšíření: libresdat-X.Y.Z.xpi z GitHub Releases otevřete ve Firefoxu"
+echo "  (pro vývoj: about:debugging → Tento Firefox → Načíst dočasný doplněk → $SRC/extension/manifest.json)"
