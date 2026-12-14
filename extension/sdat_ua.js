@@ -3,7 +3,7 @@
  * LibreSDAT – User-Agent pro SDAT.
  *
  * SDAT pustí k podepisování jen Chrome a Edge a rozhoduje podle User-Agentu.
- * Na doménách SDAT se proto Firefox představí jako Chrome na Windows: background
+ * Na doménách SDAT (a jen tam běží i podpisové rozhraní) se proto Firefox představí jako Chrome na Windows: background
  * přepisuje hlavičku User-Agent, content script vlastnosti navigator.*. Jinde se
  * nic nemění. Verze Chromu se odvozuje z data (vychází každé 4 týdny), aby UA
  * nezastaral.
@@ -22,5 +22,5 @@ function sdatUserAgent() {
 }
 
 function isSdatHost(hostname) {
-  return SDAT_HOSTS.some((h) => hostname === h || hostname.endsWith("." + h));
+  return SDAT_HOSTS.includes(hostname);
 }

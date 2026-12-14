@@ -65,7 +65,7 @@ stránka SDAT ──▶ rozšíření LibreSDAT ──▶ nativní host LibreSDA
  (knihovna I.CA)     (Firefox)              podpis přes EU DSS              (soubor, karta…)
 ```
 
-- **`extension/`**: rozšíření pro Firefox. Na stránkách `*.cnb.cz` poskytne rozhraní,
+- **`extension/`**: rozšíření pro Firefox. Na `sdat.cnb.cz` a `sdatt.cnb.cz` poskytne rozhraní,
   které knihovna I.CA očekává (ve variantě pro Firefox i pro Chrome), a předává zprávy
   nativnímu hostu. SDAT pouští k podpisu jen Chrome a Edge, proto se rozšíření na
   `sdat.cnb.cz` a `sdatt.cnb.cz` hlásí jako Chrome na Windows (hlavička `User-Agent`
@@ -80,7 +80,7 @@ stránka SDAT ──▶ rozšíření LibreSDAT ──▶ nativní host LibreSDA
 |---|---|
 | `nativeMessaging` | spojení s nativním hostem LibreSDAT |
 | `declarativeNetRequest` | hlavička `User-Agent` Chromu na `sdat.cnb.cz` a `sdatt.cnb.cz` |
-| přístup k `*.cnb.cz` | rozhraní pro knihovnu I.CA na stránkách ČNB |
+| přístup k `sdat.cnb.cz`, `sdatt.cnb.cz` | rozhraní pro knihovnu I.CA na stránkách SDAT (ostatní weby ČNB ho nedostanou) |
 | přístup k `localhost`, `127.0.0.1` | jen [testovací stránka](#vyzkoušení-bez-sdat) na portu 8765 |
 
 Oprávnění `cookies` rozšíření nemá. Oficiální rozšíření ČNB umí na žádost stránky předat
@@ -179,8 +179,8 @@ k podepisování ale zpřístupní jen na portu 8765; jiné lokální aplikace h
 
 **Proti čemu LibreSDAT chrání:**
 
-- Rozhraní k podepisování dostanou jen stránky `*.cnb.cz` (a testovací stránka na
-  `localhost:8765`), ne jiné weby ani jiné lokální aplikace.
+- Rozhraní k podepisování dostane jen SDAT (`sdat.cnb.cz`, `sdatt.cnb.cz`) a testovací
+  stránka na `localhost:8765`, ne ostatní weby ČNB, jiné weby ani jiné lokální aplikace.
 - Rozšíření nemá oprávnění ke cookies a nic neodesílá mimo počítač. Data jdou jen
   do lokálního hostu, zprávu do SDAT odesílá stránka.
 - Každý podpis potvrzujete v dialogu hostu (výběr certifikátu, heslo nebo PIN).
