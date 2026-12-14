@@ -112,3 +112,43 @@ function exposeChromeRuntime() {
 }
 
 exposeChromeRuntime();
+
+/*
+ * Na doménách SDAT se stránce hlásíme jako Chrome na Windows (viz sdat_ua.js).
+ * Gettery se definují na Navigator.prototype stránky ještě před jejími skripty.
+ */
+function spoofNavigator() {
+  if (!isSdatHost(location.hostname)) return;
+  const ua = sdatUserAgent();
+  const major = String(sdatChromeMajor());
+  const page = window.wrappedJSObject;
+  const proto = page.Navigator.prototype;
+  const define = (name, value) => {
+    Object.defineProperty(proto, name, {
+      get: exportFunction(() => value, window),
+      configurable: true,
+      enumerable: true,
+    });
+  };
+  define("userAgent", ua);
+  define("appVersion", ua.slice("Mozilla/".length));
+  define("platform", "Win32");
+  define("vendor", "Google Inc.");
+  define("oscpu", undefined);
+
+  const brands = [
+    { brand: "Chromium", version: major },
+    { brand: "Google Chrome", version: major },
+    { brand: "Not_A Brand", version: "24" },
+  ];
+  const uaData = cloneInto({ brands, mobile: false, platform: "Windows" }, window);
+  exportFunction(() => page.Promise.resolve(cloneInto({
+    brands, mobile: false, platform: "Windows", platformVersion: "15.0.0",
+    architecture: "x86", bitness: "64", uaFullVersion: major + ".0.0.0",
+  }, window)), uaData, { defineAs: "getHighEntropyValues" });
+  exportFunction(() => cloneInto({ brands, mobile: false, platform: "Windows" }, window),
+    uaData, { defineAs: "toJSON" });
+  define("userAgentData", uaData);
+}
+
+spoofNavigator();

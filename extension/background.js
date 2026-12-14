@@ -84,3 +84,24 @@ browser.runtime.onConnect.addListener((page) => {
     }
   });
 });
+
+// Hlavička User-Agent na doménách SDAT (viz sdat_ua.js). Session pravidlo se nastaví
+// při každém probuzení backgroundu, takže verze Chromu drží krok s datem.
+browser.declarativeNetRequest.updateSessionRules({
+  removeRuleIds: [1],
+  addRules: [{
+    id: 1,
+    priority: 1,
+    action: {
+      type: "modifyHeaders",
+      requestHeaders: [{ header: "user-agent", operation: "set", value: sdatUserAgent() }],
+    },
+    // Všechny typy požadavků: bez resourceTypes i excludedResourceTypes by pravidlo
+    // vynechalo main_frame. Výčet typů nestačí – SDAT (ZK) posílá při odchodu ze stránky
+    // sendBeacon (typ „beacon“) a požadavek s jiným UA mu zruší relaci.
+    condition: {
+      requestDomains: SDAT_HOSTS,
+      excludedResourceTypes: [],
+    },
+  }],
+}).catch((e) => console.error("LibreSDAT: pravidlo pro User-Agent", e));

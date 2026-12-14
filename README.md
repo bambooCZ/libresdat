@@ -7,9 +7,23 @@ a bez Windows.
 Linux. It replaces the Windows/macOS-only I.CA browser components with an open
 implementation of the same protocol.*
 
-> **Stav: experimentální.** Podpis funguje s originální knihovnou I.CA na testovací stránce
-> (viz [Vyzkoušení bez SDAT](#vyzkoušení-bez-sdat)) a výstup prochází validací EU DSS.
-> **Se skutečným SDAT zatím vyzkoušený není.**
+> **Stav: experimentální.** Na testovacím prostředí SDAT (SDATT) prošel celý postup:
+> podpis vstupní zprávy ve Firefoxu, odeslání a zpracování ve stavu `DOKONCENO`.
+> V produkčním SDAT zatím vyzkoušený není. Dokud nebude ověřený delší dobu, nechte si
+> pro odevzdávání výkazů záložní cestu (utilitu ČNB nebo podporované prostředí).
+
+> **Upozornění.** LibreSDAT je nezávislý open-source projekt. Není spojený s Českou národní
+> bankou ani s První certifikační autoritou, a.s. (I.CA), nevznikl s jejich spoluprací
+> a nemají ho schválený ani podporovaný. Názvy SDAT, ČNB a I.CA jsou v projektu uvedeny
+> jen proto, aby bylo jasné, s čím je kompatibilní. LibreSDAT neobsahuje ani nešíří kód
+> ČNB ani I.CA; implementuje protokol, který používají jejich veřejně dostupné skripty,
+> za účelem interoperability. Na doménách SDAT se rozšíření prohlížeči hlásí jako Chrome
+> (viz [Jak to funguje](#jak-to-funguje)), protože SDAT jiné prohlížeče odmítá; data
+> i podpis jsou přitom stejné jako z podporovaného prohlížeče.
+>
+> Software se poskytuje bez jakékoli záruky (viz [Licence](#licence)). Za správné
+> a včasné odevzdání výkazů odpovídá vykazující osoba; s problémy LibreSDAT se
+> neobracejte na podporu ČNB ani I.CA, ale [založte issue](https://github.com/bambooCZ/libresdat/issues).
 
 ## Jak to funguje
 
@@ -23,7 +37,10 @@ stránka SDAT ──▶ rozšíření LibreSDAT ──▶ nativní host LibreSDA
 ```
 
 - **`extension/`**: rozšíření pro Firefox. Na stránkách `*.cnb.cz` poskytne rozhraní,
-  které knihovna I.CA ve Firefoxu očekává, a předává zprávy nativnímu hostu.
+  které knihovna I.CA očekává (ve variantě pro Firefox i pro Chrome), a předává zprávy
+  nativnímu hostu. SDAT pouští k podpisu jen Chrome a Edge, proto se rozšíření na
+  `sdat.cnb.cz` a `sdatt.cnb.cz` hlásí jako Chrome na Windows (hlavička `User-Agent`
+  i `navigator.*`). Jinde se Firefox chová beze změny a nic se nenastavuje ručně.
 - **`src/`**: nativní host v Javě. Obsluhuje protokol, vybírá certifikát a podepisuje
   ve formátu **XAdES Baseline-B, detached, SHA-256**, který SDAT vyžaduje. Používá
   knihovnu [EU DSS](https://github.com/esig/dss).
