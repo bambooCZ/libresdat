@@ -11,6 +11,7 @@ final class HostException extends Exception {
     static final int NO_CONTENT = 9006;
     static final int SIGNING_FAILED = 9007;
     static final int KEYSTORE = 9008;
+    static final int VERIFY_FAILED = 9009;
 
     private final int code;
 
