@@ -62,7 +62,7 @@ nedělá.
 
 - **Java 17 nebo novější** (za běhu),
 - **Maven 3** (jen pro sestavení),
-- **Firefox 128 nebo novější**.
+- **Firefox 140 nebo novější** (ESR 140 stačí).
 
 Rozšíření je zatím jen pro Firefox. V Chrome a Edge knihovna I.CA hledá rozšíření podle
 pevného ID od I.CA, takže by naše rozšíření nenašla.
