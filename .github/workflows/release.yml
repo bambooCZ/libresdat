@@ -87,14 +87,15 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          pkg="libresdat-$VERSION"
-          mkdir -p "dist/$pkg/packaging"
-          cp target/libresdat-host.jar "dist/$pkg/libresdat-host.jar"
-          cp "dist/libresdat-$VERSION.xpi" "dist/$pkg/libresdat.xpi"
-          cp install.sh README.md LICENSE "dist/$pkg/"
-          cp packaging/* "dist/$pkg/packaging/"
-          (cd dist && zip -r -X "$pkg.zip" "$pkg")
-          unzip -l "dist/$pkg.zip"
+          # Název bez verze, aby fungoval odkaz releases/latest/download/libresdat.zip.
+          mkdir -p dist/libresdat/packaging
+          cp target/libresdat-host.jar dist/libresdat/libresdat-host.jar
+          cp "dist/libresdat-$VERSION.xpi" dist/libresdat/libresdat.xpi
+          cp install.sh README.md LICENSE dist/libresdat/
+          cp packaging/* dist/libresdat/packaging/
+          echo "$VERSION" > dist/libresdat/VERSION
+          (cd dist && zip -r -X libresdat.zip libresdat)
+          unzip -l dist/libresdat.zip
 
       - name: Release
         env:
@@ -105,4 +106,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "LibreSDAT $VERSION" \
             --generate-notes \
-            "dist/libresdat-$VERSION.zip"
+            dist/libresdat.zip

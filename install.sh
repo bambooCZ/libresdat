@@ -1,7 +1,7 @@
 #!/bin/sh
 # Instalace LibreSDAT pro aktuálního uživatele (Firefox). Root není potřeba.
 #
-#   z release:   rozbalte libresdat-X.Y.Z.zip a spusťte ./install.sh
+#   z release:   rozbalte libresdat.zip a spusťte ./install.sh
 #   ze zdrojů:   mvn -q package && ./install.sh
 #
 # Host se zkopíruje do ~/.local/share/libresdat, takže rozbalený adresář
