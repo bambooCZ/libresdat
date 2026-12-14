@@ -188,6 +188,13 @@ final class Host {
                 return;
             }
 
+            case "IcsxXadesVerifyHashDetached": {
+                byte[] data = contents.resolve(in.path(0).asText());
+                byte[] signature = contents.resolve(in.path(1).asText());
+                Signer.verifyDetached(data, signature);
+                return;
+            }
+
             default:
                 throw new HostException(HostException.NOT_IMPLEMENTED,
                         "LibreSDAT zatím neumí funkci " + name);
