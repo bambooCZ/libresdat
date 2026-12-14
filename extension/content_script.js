@@ -46,13 +46,13 @@ function csPostMessage(m) {
 }
 
 /*
- * Manifest pouští content script i na localhost (kvůli testovací stránce), ale Firefox
- * v match patternu neumí omezit port. Rozhraní k podepisování proto dostane jen ČNB
- * a testovací stránka z test/serve.sh (port 8765), ne libovolná lokální aplikace.
+ * Rozhraní k podepisování dostane jen SDAT (sdat.cnb.cz, sdatt.cnb.cz) a testovací
+ * stránka z test/serve.sh. Manifest pouští content script i na localhost, ale Firefox
+ * v match patternu neumí omezit port, proto se port kontroluje tady.
  */
 const TEST_PAGE_PORT = "8765";
 const signingAllowed = location.protocol === "https:"
-  ? location.hostname === "cnb.cz" || location.hostname.endsWith(".cnb.cz")
+  ? isSdatHost(location.hostname)
   : (location.hostname === "localhost" || location.hostname === "127.0.0.1")
     && location.port === TEST_PAGE_PORT;
 
