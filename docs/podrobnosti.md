@@ -1,0 +1,190 @@
+# LibreSDAT: technické podrobnosti
+
+Pro správce a vývojáře. Instalace a běžné použití jsou v [README](../README.md).
+
+## Jak to funguje
+
+SDAT podepisuje v prohlížeči přes knihovnu I.CA `ICAPKIService.js`. Ta mluví s rozšířením
+prohlížeče a to s nativní aplikací I.CA, která existuje jen pro Windows a macOS.
+LibreSDAT nahrazuje rozšíření i nativní aplikaci vlastní implementací stejného protokolu:
+
+```
+stránka SDAT ──▶ rozšíření LibreSDAT ──▶ nativní host LibreSDAT (Java) ──▶ certifikát
+ (knihovna I.CA)     (Firefox)              podpis přes EU DSS              (soubor, karta…)
+```
+
+- **`extension/`**: rozšíření pro Firefox. Na `sdat.cnb.cz` a `sdatt.cnb.cz` poskytne rozhraní,
+  které knihovna I.CA očekává (ve variantě pro Firefox i pro Chrome), a předává zprávy
+  nativnímu hostu. SDAT pouští k podpisu jen Chrome a Edge, proto se rozšíření na
+  `sdat.cnb.cz` a `sdatt.cnb.cz` hlásí jako Chrome na Windows (hlavička `User-Agent`
+  i `navigator.*`). Jinde se Firefox chová beze změny.
+- **`src/`**: nativní host v Javě. Obsluhuje protokol, vybírá certifikát a podepisuje
+  ve formátu **XAdES Baseline-B, detached, SHA-256**, který SDAT vyžaduje. Používá
+  knihovnu [EU DSS](https://github.com/esig/dss). Dialogy jsou nativní okna GTK 3 přes
+  [SWT](https://eclipse.dev/eclipse/swt/), na Waylandu běží přímo, bez XWaylandu. Výběr
+  souboru jde přes xdg-desktop-portal, takže na KDE se otevře dialog KDE.
+
+Dialogy jsou vyzkoušené v GNOME a KDE Plasma (Wayland), v Cinnamonu a XFCE (X11),
+s Firefoxem ze snapu v Ubuntu a na aarch64 (Raspberry Pi 4).
+
+**Oprávnění rozšíření:**
+
+| Oprávnění | Proč |
+|---|---|
+| `nativeMessaging` | spojení s nativním hostem LibreSDAT |
+| `declarativeNetRequest` | hlavička `User-Agent` Chromu na `sdat.cnb.cz` a `sdatt.cnb.cz` |
+| přístup k `sdat.cnb.cz`, `sdatt.cnb.cz` | rozhraní pro knihovnu I.CA na stránkách SDAT (ostatní weby ČNB ho nedostanou) |
+| přístup k `localhost`, `127.0.0.1` | jen [testovací stránka](#vyzkoušení-bez-sdat) na portu 8765 |
+
+Oprávnění `cookies` rozšíření nemá. Oficiální rozšíření ČNB umí na žádost stránky předat
+nativní aplikaci cookies přihlášení; SDAT to při podpisu nepoužívá a LibreSDAT to záměrně
+nedělá.
+
+Rozšíření je jen pro Firefox. V Chrome a Edge knihovna I.CA hledá rozšíření podle
+pevného ID od I.CA, takže by naše rozšíření nenašla.
+
+## Instalace
+
+`install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
+(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root ani internet nepotřebuje.
+Knihovna SWT je v zipu ve skrytém adresáři `.swt/` pro x86_64 a aarch64 (arm64);
+`install.sh` nainstaluje tu, která odpovídá architektuře Javy. Rozbalený adresář jde
+po instalaci smazat. Verze je v souboru `VERSION`, starší verze jsou
+v [seznamu release](https://github.com/bambooCZ/libresdat/releases).
+
+Firefox ze snapu (Ubuntu) spouští host přes xdg-desktop-portal, odtud dotaz *Allow*.
+Host pak běží mimo sandbox snapu a najde i profil `~/snap/firefox/common/.mozilla/firefox`.
+Povolení jde později změnit v nastavení soukromí.
+
+Rozšíření I.CA pro Firefox nesmí být nainstalované současně s LibreSDAT, protože obě
+poskytují stránce stejné rozhraní.
+
+## Sestavení ze zdrojů
+
+Potřebujete **JDK 21** a **Maven 3** (Arch: `pacman -S jdk-openjdk maven`, Debian
+a Ubuntu: `apt install openjdk-21-jdk maven`).
+
+```sh
+git clone https://github.com/bambooCZ/libresdat.git
+cd libresdat
+mvn package        # vytvoří target/libresdat-host.jar, SWT zkopíruje do target/swt/
+./install.sh
+```
+
+Rozšíření ze zdrojů se načítá jako dočasný doplněk: `about:debugging` → *Tento Firefox*
+→ *Načíst dočasný doplněk…* → `extension/manifest.json`. Firefox ho po restartu odebere.
+
+Release se sestavuje automaticky (`.github/workflows/release.yml`) po každém merge
+do `main`, který mění rozšíření nebo host; rozšíření přitom podepíše Mozilla. Verze SWT
+je jen v `pom.xml` (`swt.version`); release přibalí SWT z `target/swt/` jako `.swt/`.
+
+## Certifikáty
+
+| Zdroj | Poznámka |
+|---|---|
+| **Soubor `.p12` / `.pfx`** | Přidává se tlačítkem *Přidat soubor…*, pamatuje se po prvním úspěšném otevření. |
+| **Čipová karta nebo token** | Všechny moduly PKCS#11 registrované v p11-kit (ProID, OpenSC/PIV, …). |
+| **Certifikáty Firefoxu a Thunderbirdu** | Identity z *Nastavení → Certifikáty → Osobní*. Databáze profilu se čte jen pro čtení, prohlížeč může běžet. |
+| **Sdílené úložiště NSS** (`~/.pki/nssdb`) | Úložiště, které používají Chrome, Chromium a nástroje NSS. |
+| **TPM** | Přes [tpm2-pkcs11](https://github.com/tpm2-software/tpm2-pkcs11), viz níže. |
+
+Profily a úložiště bez platné identity se v nabídce nezobrazují.
+
+**Hesla v klíčence.** Ukládají se přes `secret-tool` z libsecret (GNOME Keyring, KWallet,
+KeePassXC), jen pro `.p12` a NSS, a jen heslo, které zdroj skutečně otevřelo. Když heslo
+v klíčence přestane sedět, dialog to řekne a nové heslo staré nahradí. Bez `secret-tool`
+se zaškrtávátko nezobrazí.
+
+**Sdílené úložiště NSS:**
+
+```sh
+certutil -W -d sql:$HOME/.pki/nssdb                 # nastavit heslo úložiště
+pk12util -i cnb.p12 -d sql:$HOME/.pki/nssdb         # importovat identitu
+```
+
+**TPM.** Klíč se do úložiště tpm2-pkcs11 naimportuje jednou a pak ho chrání TPM počítače:
+
+```sh
+packaging/libresdat-tpm-import cnb.p12
+```
+
+Import potřebuje `tpm2-pkcs11`, `tpm2-pkcs11-tools` a členství ve skupině `tss`. Klíč je
+pak vázaný na konkrétní počítač: výměnu základní desky ani reset TPM nepřežije. Zálohu
+`.p12` proto uschovejte jinde.
+
+**Ruční nastavení** v `~/.config/libresdat/libresdat.properties`:
+
+```properties
+pkcs12.1=/home/uzivatel/certifikaty/cnb.p12
+pkcs11.1=/opt/vyrobce/lib/libkarta.so
+```
+
+## Vyzkoušení bez SDAT
+
+```sh
+test/serve.sh          # spustí http://127.0.0.1:8765/ (jwebserver z JDK)
+```
+
+Stránka načte originální knihovnu I.CA z webu I.CA a projde stejnou cestou jako SDAT:
+připojení rozšíření, inicializaci, výběr certifikátu a podpis `IcsxXadesSignDetached`.
+Data i podpis pak jde stáhnout a ověřit. Nic se nikam neodesílá. Rozhraní k podepisování
+rozšíření na `localhost` zpřístupní jen na portu 8765.
+
+## Bezpečnost
+
+**Proti čemu LibreSDAT chrání:**
+
+- Rozhraní k podepisování dostane jen SDAT (`sdat.cnb.cz`, `sdatt.cnb.cz`) a testovací
+  stránka na `localhost:8765`, ne ostatní weby ČNB, jiné weby ani jiné lokální aplikace.
+- Rozšíření nemá oprávnění ke cookies a nic neodesílá mimo počítač. Data jdou jen
+  do lokálního hostu, zprávu do SDAT odesílá stránka.
+- Certifikát se vybírá a heslo nebo PIN zadává v dialogu hostu, ne na stránce.
+- Hesla a podepisovaná data se nezapisují do logu.
+- Rozšíření z release je podepsané Mozillou a Firefox jeho podpis ověřuje.
+
+**Proti čemu nechrání: škodlivý program spuštěný pod vaším účtem.** Takový program
+může všechno, co můžete vy:
+
+- přepsat host v `~/.local/share/libresdat` nebo podstrčit vlastní manifest
+  do `~/.mozilla/native-messaging-hosts`, a pak odchytit heslo, PIN nebo data k podpisu.
+  Firefox nemá způsob, jak spuštění změněného hostu odmítnout;
+- přečíst soubor `.p12` nebo úložiště NSS a heslo z klíčenky. Klíčenka je po přihlášení
+  odemčená pro všechny programy pod vaším účtem;
+- zachytit stisky kláves v dialozích hostu. V X11 to umí kterýkoli program, na Waylandu
+  program ve skupině `input` (čte klávesnici přímo z `/dev/input`).
+
+U klíče v souboru (`.p12`, NSS, TPM přes tpm2-pkcs11 se softwarovým PINem) tak
+kompromitace účtu znamená kompromitaci klíče. Klíč na čipové kartě nikdo nevytáhne,
+útočník by mohl nanejvýš podepisovat, dokud je karta ve čtečce a zná PIN. Čtečka
+s PIN padem zabrání i krádeži PINu.
+
+**Tato rizika nejsou specifická pro LibreSDAT.** Oficiální komponenty I.CA mají stejnou
+stavbu: rozšíření prohlížeče a nativní aplikaci spuštěnou pod vaším účtem. Stránka SDAT
+navíc nemá jak ověřit, která implementace rozhraní I.CA jí odpovídá, a právě díky tomu
+může LibreSDAT vůbec fungovat. SDAT kontroluje až hotový podpis a registrovaný
+certifikát, ne program, který podpis vytvořil.
+
+Jedno riziko přidává LibreSDAT sám: **uložení hesla do klíčenky**. Je volitelné, ve
+výchozím stavu vypnuté, a týká se jen `.p12` a NSS. S uloženým heslem si škodlivý program
+vezme klíč hned, bez něj musí počkat, až heslo zadáte do dialogu.
+
+## Ladění
+
+Host zapisuje každé volání do `~/.local/state/libresdat/host.log`. Hesla, obsah
+podepisovaných dat ani hodnoty cookies se tam nezapisují, dlouhé hodnoty se zkracují.
+Funkce knihovny I.CA, které LibreSDAT ještě neumí, jsou v logu jako
+`LibreSDAT zatím neumí funkci …`. Takový záznam prosím pošlete jako issue.
+
+## Licence
+
+LibreSDAT je šířen pod licencí [GNU LGPL 2.1](../LICENSE). Výsledný JAR obsahuje knihovny
+třetích stran: [EU DSS](https://github.com/esig/dss) (LGPL 2.1), Jackson a Apache Commons
+(Apache 2.0) a SLF4J (MIT). Zdrojové kódy všech jsou veřejně dostupné a každou z nich lze
+nahradit vlastní verzí úpravou `pom.xml` a novým sestavením.
+
+Dialogy používají [Eclipse SWT](https://eclipse.dev/eclipse/swt/) (EPL 2.0). Release ho
+obsahuje beze změny jako samostatné JARy v adresáři `.swt/` (nejsou součástí výsledného
+JARu, spouštěč je přidá do classpath zvlášť). Licenční podmínky SWT jsou v souboru
+`about.html` uvnitř každého z nich; zdrojové kódy jsou na
+[GitHubu Eclipse](https://github.com/eclipse-platform/eclipse.platform.swt) a SWT jde
+nahradit jinou verzí změnou `swt.version` v `pom.xml`.
