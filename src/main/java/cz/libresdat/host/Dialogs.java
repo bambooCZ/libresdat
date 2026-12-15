@@ -176,7 +176,8 @@ final class Dialogs {
                 list.add(labels.get(i));
             }
             GridData listData = new GridData(SWT.FILL, SWT.FILL, true, true);
-            listData.widthHint = 560;
+            // Podle nejdelší položky, aby se cesty neořezávaly (560–900 px).
+            listData.widthHint = Math.max(560, Math.min(list.computeSize(SWT.DEFAULT, SWT.DEFAULT).x + 8, 900));
             listData.heightHint = list.getItemHeight() * Math.max(4, Math.min(labels.size() + 1, 10));
             list.setLayoutData(listData);
             if (!labels.isEmpty()) {
@@ -245,7 +246,7 @@ final class Dialogs {
                         return;
                     }
                     items.add(new Item(-1, file));
-                    list.add("Soubor " + file.getFileName() + "  (" + file + ")");
+                    list.add("Soubor " + file.getFileName() + "  (" + Config.displayPath(file.toString()) + ")");
                     list.select(list.getItemCount() - 1);
                     list.showSelection();
                     updateButtons.run();
