@@ -31,15 +31,25 @@ final class Config {
     record Source(Type type, String path, String name) {
         String label() {
             return switch (type) {
-                case PKCS12 -> "Soubor " + Path.of(path).getFileName() + "  (" + path + ")";
+                case PKCS12 -> "Soubor " + Path.of(path).getFileName() + "  (" + displayPath(path) + ")";
                 case PKCS11 -> "Čipová karta – " + name + "  (" + Path.of(path).getFileName() + ")";
-                case NSS -> (name.startsWith("sdílené") ? "Certifikáty – " : "Certifikáty ") + name + "  (" + path + ")";
+                case NSS -> (name.startsWith("sdílené") ? "Certifikáty – " : "Certifikáty ") + name
+                        + "  (" + displayPath(path) + ")";
             };
         }
 
         String shortLabel() {
             return type == Type.PKCS12 ? Path.of(path).getFileName().toString() : name;
         }
+    }
+
+    /** Cesta pro zobrazení: domovský adresář jako „~“ (kratší a čitelnější v seznamu). */
+    static String displayPath(String path) {
+        String home = System.getProperty("user.home");
+        if (home != null && !home.isEmpty() && (path.equals(home) || path.startsWith(home + "/"))) {
+            return "~" + path.substring(home.length());
+        }
+        return path;
     }
 
     /** Moduly p11-kit, které nejsou karty. */

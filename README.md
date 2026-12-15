@@ -65,6 +65,14 @@ v [seznamu release](https://github.com/bambooCZ/libresdat/releases).
 Rozšíření I.CA pro Firefox nesmí být nainstalované současně s LibreSDAT, protože obě
 poskytují stránce stejné rozhraní.
 
+## Jak to vypadá
+
+Dialogy hostu jsou nativní okna prostředí, ve kterém běžíte (tady Xubuntu s XFCE): výběr
+certifikátu a heslo, které se ověří rovnou v dialogu a dá se uložit do klíčenky.
+
+![Výběr certifikátu: soubor .p12, čipová karta a certifikáty Firefoxu](docs/screenshots/vyber-certifikatu.png)
+![Dialog s heslem: chybné heslo a zaškrtávátko Uložit do klíčenky](docs/screenshots/heslo.png)
+
 ## Stav
 
 **Experimentální.** Na testovacím prostředí SDAT (SDATT) prošel celý postup:
