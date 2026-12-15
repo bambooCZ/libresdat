@@ -87,7 +87,9 @@ final class Host {
         } catch (HostException e) {
             code = e.code();
             errorMessages.put(code, e.getMessage());
-            if (e.getCause() != null) {
+            if (e.expected()) {
+                Log.info(name + ": " + e.getMessage());
+            } else if (e.getCause() != null) {
                 Log.error(name + " selhalo: " + e.getMessage(), e.getCause());
             } else {
                 Log.warn(name + " selhalo: " + e.getMessage());
@@ -96,6 +98,12 @@ final class Host {
             code = HostException.GENERAL;
             errorMessages.put(code, "Neočekávaná chyba: " + e);
             Log.error(name + " selhalo neočekávanou chybou", e);
+        } catch (Dialogs.Unavailable | LinkageError e) {
+            // LinkageError: chybí swt.jar nebo jeho nativní knihovny, třída Dialogs se nenačetla.
+            code = HostException.GENERAL;
+            String message = e instanceof Dialogs.Unavailable ? e.getMessage() : Dialogs.Unavailable.message(e);
+            errorMessages.put(code, message);
+            Log.error(name + " selhalo: " + message, e);
         }
 
         function.put("returnVal", code);

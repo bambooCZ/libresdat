@@ -84,7 +84,14 @@ final class CertStore {
             }
             List<String> labels = new ArrayList<>();
             sources.forEach(s -> labels.add(s.label()));
-            Dialogs.Choice choice = Dialogs.chooseSource("Odkud vzít certifikát pro podpis?", labels, !cardOnly);
+            Dialogs.Choice choice = Dialogs.chooseSource("Odkud vzít certifikát pro podpis?", labels, !cardOnly,
+                    i -> sources.get(i).type() == Config.Type.PKCS12,
+                    i -> {
+                        String path = sources.get(i).path();
+                        config.removePkcs12(path);
+                        Keyring.clear(path);
+                        Log.info("Soubor " + sources.get(i).shortLabel() + " odebrán ze seznamu");
+                    });
             if (choice == null) {
                 throw new HostException(HostException.CANCELLED, "Výběr certifikátu zrušen");
             }
@@ -105,10 +112,6 @@ final class CertStore {
                 open.put(source, token);
                 chosen = source;
                 return token;
-            }
-            if (source.type() == Config.Type.PKCS12 && !newFile
-                    && Dialogs.confirm("Odebrat " + source.shortLabel() + " ze seznamu certifikátů LibreSDAT?")) {
-                config.removePkcs12(source.path());
             }
         }
     }
@@ -212,25 +215,61 @@ final class CertStore {
             Dialogs.error("Soubor s certifikátem není dostupný:\n" + file);
             return null;
         }
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            char[] password = Dialogs.password("Heslo k souboru " + source.shortLabel() + ":");
-            if (password == null) {
+        // Heslo nejdřív z klíčenky (odemčené přihlášením), pak dialog; po úspěchu nabídnout uložení.
+        // Chybné heslo se hlásí přímo v dialogu s heslem při dalším pokusu, ne v dalším okně.
+        String problem = null;
+        char[] saved = Keyring.lookup(source.path());
+        if (saved != null) {
+            try {
+                Pkcs12SignatureToken token = new Pkcs12SignatureToken(file.toFile(),
+                        new KeyStore.PasswordProtection(saved));
+                token.getKeys(); // ověří heslo
+                Log.info("Heslo k " + source.shortLabel() + " vzato z klíčenky");
+                return token;
+            } catch (Exception e) {
+                Log.warn("Heslo z klíčenky k " + source.shortLabel() + " nesouhlasí");
+                problem = "Heslo uložené v klíčence už nesedí. Zadejte ho znovu.";
+            } finally {
+                Arrays.fill(saved, '\0');
+            }
+        }
+        // Heslo v klíčence nesedí: uživatel ho ukládat chtěl, tak nabídnout uložení nového.
+        boolean staleSaved = problem != null;
+        Pkcs12SignatureToken[] opened = {null};
+        char[][] good = {null};
+        Dialogs.Outcome outcome = Dialogs.password("Heslo k souboru " + source.shortLabel() + ":",
+                Keyring.available(), problem, staleSaved, password -> {
+                    try {
+                        Pkcs12SignatureToken token = new Pkcs12SignatureToken(file.toFile(),
+                                new KeyStore.PasswordProtection(password));
+                        token.getKeys(); // ověří heslo
+                        opened[0] = token;
+                        good[0] = password.clone();
+                        return null;
+                    } catch (Exception e) {
+                        Log.warn("Nelze otevřít " + source.shortLabel() + ": " + e.getMessage());
+                        return "Heslo není správné.";
+                    }
+                });
+        try {
+            if (outcome == null) {
                 Log.info("Zadání hesla k " + source.shortLabel() + " zrušeno");
                 return null;
             }
-            try {
-                Pkcs12SignatureToken token = new Pkcs12SignatureToken(file.toFile(),
-                        new KeyStore.PasswordProtection(password));
-                token.getKeys(); // ověří heslo
-                return token;
-            } catch (Exception e) {
-                Log.warn("Nelze otevřít " + source.shortLabel() + ": " + e.getMessage());
-                Dialogs.error("Soubor " + source.shortLabel() + " nelze otevřít. Je heslo správné?");
-            } finally {
-                Arrays.fill(password, '\0');
+            if (!outcome.accepted()) {
+                return null;
+            }
+            if (outcome.save()) {
+                Keyring.store(source.path(), "soubor s certifikátem " + source.path(), good[0]);
+            } else if (staleSaved) {
+                Keyring.clear(source.path()); // neplatné heslo v klíčence nenechávat
+            }
+            return opened[0];
+        } finally {
+            if (good[0] != null) {
+                Arrays.fill(good[0], '\0');
             }
         }
-        return null;
     }
 
     /** Knihovna softokenu NSS; databázi profilu jí předáme v nssArgs. */
@@ -292,63 +331,83 @@ final class CertStore {
         // Sdílený přístup jen pro čtení: Firefox/Thunderbird může běžet; moduly z pkcs11.txt se nenačítají.
         String extra = NssProbe.nssArgs(source.path());
         nssProfileInUse = source.path();
-        // Heslo nejdřív z klíčenky (odemčené přihlášením), pak dialog; po úspěchu nabídnout uložení.
+        // Nejdřív bez dialogu: heslo z klíčenky, nebo prázdné (úložiště bez hesla). Teprve když
+        // nesedí, dialog s heslem, který si heslo ověří sám a chybu ukáže v sobě.
         char[] saved = Keyring.lookup(source.path());
-        boolean savedFailed = false;
-        String lastError = "";
-        int prompts = 0;
-        while (prompts < 3) {
-            final boolean useSaved = saved != null && !savedFailed;
-            final String prompt = (prompts == 0 ? "" : "Heslo nesouhlasí. ")
-                    + "Heslo k úložišti " + source.shortLabel() + ":";
-            final char[][] typed = {null};
-            final boolean[] asked = {false};
-            final boolean[] cancelled = {false};
-            try {
-                Pkcs11SignatureToken token = new Pkcs11SignatureToken(lib, () -> {
-                    asked[0] = true;
-                    if (useSaved) {
-                        return saved.clone();
-                    }
-                    char[] pw = Dialogs.password(prompt);
-                    if (pw == null) {
-                        cancelled[0] = true;
-                        return null;
-                    }
-                    typed[0] = pw.clone();
-                    return pw;
-                }, 2, extra);
-                token.getKeys();
-                if (useSaved) {
-                    Log.info("Heslo k " + source.shortLabel() + " vzato z klíčenky");
-                } else if (typed[0] != null && Keyring.available() && Dialogs.confirm(
-                        "Uložit heslo k úložišti " + source.shortLabel() + " do klíčenky?\n"
-                                + "Klíčenka se odemyká přihlášením, takže ho příště nebudete zadávat.")) {
-                    Keyring.store(source.path(), "úložiště certifikátů " + source.path(), typed[0]);
-                }
-                return token;
-            } catch (Exception e) {
-                lastError = rootMessage(e);
-                if (cancelled[0]) {
-                    return null;
-                }
-                if (!asked[0]) {
-                    break; // chyba nesouvisí s heslem
-                }
-                if (useSaved) {
-                    Log.warn("Heslo z klíčenky k " + source.shortLabel() + " nesouhlasí");
-                    savedFailed = true;
-                    continue;
-                }
-                prompts++;
-            } finally {
-                if (typed[0] != null) {
-                    Arrays.fill(typed[0], '\0');
-                }
+        boolean[] asked = {false};
+        String[] lastError = {""};
+        try {
+            Pkcs11SignatureToken token = new Pkcs11SignatureToken(lib, () -> {
+                asked[0] = true;
+                return saved != null ? saved.clone() : new char[0];
+            }, 2, extra);
+            token.getKeys();
+            if (saved != null && asked[0]) {
+                Log.info("Heslo k " + source.shortLabel() + " vzato z klíčenky");
+            }
+            return token;
+        } catch (Exception e) {
+            lastError[0] = rootMessage(e);
+            if (!asked[0]) {
+                return nssFailed(source, lastError[0]); // chyba nesouvisí s heslem
+            }
+            if (saved != null) {
+                Log.warn("Heslo z klíčenky k " + source.shortLabel() + " nesouhlasí");
+            }
+        } finally {
+            if (saved != null) {
+                Arrays.fill(saved, '\0');
             }
         }
-        Log.warn("Úložiště " + source.shortLabel() + " nelze použít: " + lastError);
-        Dialogs.error("Certifikáty z " + source.shortLabel() + " se nepodařilo načíst.\n\n" + lastError);
+        boolean staleSaved = saved != null;
+        Pkcs11SignatureToken[] opened = {null};
+        char[][] good = {null};
+        Dialogs.Outcome outcome = Dialogs.password("Heslo k úložišti " + source.shortLabel() + ":",
+                Keyring.available(), staleSaved ? "Heslo uložené v klíčence už nesedí. Zadejte ho znovu." : null,
+                staleSaved, password -> {
+                    boolean[] loginAsked = {false};
+                    try {
+                        Pkcs11SignatureToken token = new Pkcs11SignatureToken(lib, () -> {
+                            loginAsked[0] = true;
+                            return password.clone();
+                        }, 2, extra);
+                        token.getKeys();
+                        opened[0] = token;
+                        good[0] = password.clone();
+                        return null;
+                    } catch (Exception e) {
+                        lastError[0] = rootMessage(e);
+                        if (!loginAsked[0]) {
+                            throw new Dialogs.Stop();
+                        }
+                        Log.warn("Heslo k " + source.shortLabel() + " nesouhlasí");
+                        return "Heslo není správné.";
+                    }
+                });
+        try {
+            if (outcome == null) {
+                Log.info("Zadání hesla k " + source.shortLabel() + " zrušeno");
+                return null;
+            }
+            if (!outcome.accepted()) {
+                return nssFailed(source, lastError[0]); // chyba nesouvisí s heslem (Stop)
+            }
+            if (outcome.save()) {
+                Keyring.store(source.path(), "úložiště certifikátů " + source.path(), good[0]);
+            } else if (staleSaved) {
+                Keyring.clear(source.path()); // neplatné heslo v klíčence nenechávat
+            }
+            return opened[0];
+        } finally {
+            if (good[0] != null) {
+                Arrays.fill(good[0], '\0');
+            }
+        }
+    }
+
+    private static SignatureTokenConnection nssFailed(Config.Source source, String error) {
+        Log.warn("Úložiště " + source.shortLabel() + " nelze použít: " + error);
+        Dialogs.error("Certifikáty z " + source.shortLabel() + " se nepodařilo načíst.\n\n" + error);
         return null;
     }
 

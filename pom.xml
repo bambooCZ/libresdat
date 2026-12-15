@@ -13,11 +13,12 @@
     <description>Nativní host pro podepisování vstupních zpráv SDAT ČNB (XAdES) bez komponent I.CA.</description>
 
     <properties>
-        <maven.compiler.release>17</maven.compiler.release>
+        <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <dss.version>6.5.1</dss.version>
         <jackson.version>2.18.11</jackson.version>
         <slf4j.version>2.0.16</slf4j.version>
+        <swt.version>3.136.0</swt.version>
     </properties>
 
     <dependencies>
@@ -47,11 +48,51 @@
             <artifactId>slf4j-simple</artifactId>
             <version>${slf4j.version}</version>
         </dependency>
+        <!-- Dialogy. SWT má nativní knihovny pro každou architekturu zvlášť, proto není
+             ve fat JARu. Při sestavení se SWT pro všechny architektury zkopíruje do
+             target/swt/ a release.yml ho přibalí do zipu jako .swt/; install.sh z nich
+             vezme ten pro architekturu Javy. Jen x86_64 a aarch64: na nich je vyzkoušené
+             (SWT existuje i pro ppc64le a riscv64, stačí přidat artifactItem níže).
+             Verze SWT je jen tady. -->
+        <dependency>
+            <groupId>org.eclipse.platform</groupId>
+            <artifactId>org.eclipse.swt.gtk.linux.x86_64</artifactId>
+            <version>${swt.version}</version>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 
     <build>
         <finalName>libresdat-host</finalName>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>swt</id>
+                        <phase>package</phase>
+                        <goals><goal>copy</goal></goals>
+                        <configuration>
+                            <!-- Původní jména s architekturou a verzí: podle nich install.sh vybírá. -->
+                            <outputDirectory>${project.build.directory}/swt</outputDirectory>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.eclipse.platform</groupId>
+                                    <artifactId>org.eclipse.swt.gtk.linux.x86_64</artifactId>
+                                    <version>${swt.version}</version>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.eclipse.platform</groupId>
+                                    <artifactId>org.eclipse.swt.gtk.linux.aarch64</artifactId>
+                                    <version>${swt.version}</version>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>

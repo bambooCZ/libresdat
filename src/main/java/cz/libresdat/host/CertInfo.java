@@ -31,6 +31,10 @@ final class CertInfo {
     }
 
     static X509Certificate parsePem(String pem) throws HostException {
+        if (pem == null || pem.isBlank()) {
+            // SDAT se po načtení stránky ptá na údaje ještě nevybraného certifikátu; není to chyba.
+            throw new HostException(HostException.BAD_PARAMS, "Žádný certifikát (stránka ho ještě nevybrala)", true);
+        }
         try {
             String body = pem.replaceAll("-----(BEGIN|END) CERTIFICATE-----", "").replaceAll("\\s", "");
             byte[] der = Base64.getDecoder().decode(body);

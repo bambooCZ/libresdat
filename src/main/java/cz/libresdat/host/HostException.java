@@ -14,18 +14,30 @@ final class HostException extends Exception {
     static final int VERIFY_FAILED = 9009;
 
     private final int code;
+    private final boolean expected;
 
     HostException(int code, String message) {
+        this(code, message, false);
+    }
+
+    /** expected: běžná situace (ne chyba), host ji zaloguje jen jako INFO. */
+    HostException(int code, String message, boolean expected) {
         super(message);
         this.code = code;
+        this.expected = expected;
     }
 
     HostException(int code, String message, Throwable cause) {
         super(message, cause);
         this.code = code;
+        this.expected = false;
     }
 
     int code() {
         return code;
+    }
+
+    boolean expected() {
+        return expected;
     }
 }

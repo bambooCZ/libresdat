@@ -1,52 +1,151 @@
 package cz.libresdat.host;
 
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JPasswordField;
-import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import java.awt.BorderLayout;
-import java.lang.reflect.InvocationTargetException;
-import java.nio.file.Path;
-import java.util.concurrent.atomic.AtomicReference;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.SWTError;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.FileDialog;
+import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.MessageBox;
+import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.widgets.Text;
 
-/** Dialogy pro heslo, PIN a výběr souboru. Používají jen Swing, který je součástí JDK. */
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
+/**
+ * Dialogy pro heslo, PIN a výběr zdroje certifikátů. Používají SWT, tedy nativní widgety GTK,
+ * které na Waylandu běží přímo (bez XWaylandu).
+ *
+ * <p>Host volá dialogy jen z vlákna, které obsluhuje protokol, a tak na něm žije i {@link Display}
+ * SWT. Mezi dialogy není otevřené žádné okno a smyčka událostí neběží; každý dialog si ji
+ * točí sám, dokud není zavřený.
+ */
 final class Dialogs {
 
     private static final String TITLE = "LibreSDAT";
+    private static final int MARGIN = 14;
 
-    static {
-        try {
-            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        } catch (Exception ignored) {
-            // Výchozí vzhled Swingu stačí.
-        }
-    }
+    private static Display display;
 
     private Dialogs() {
     }
 
-    /** Vrátí zadané heslo, nebo null, když uživatel dialog zrušil. */
+    /** Vrátí zadané heslo (PIN), nebo null, když uživatel dialog zrušil. */
     static char[] password(String prompt) {
-        return onEdt(() -> {
-            JPasswordField field = new JPasswordField(24);
-            JPanel panel = new JPanel(new BorderLayout(0, 8));
-            panel.add(new JLabel(prompt), BorderLayout.NORTH);
-            panel.add(field, BorderLayout.CENTER);
-            JOptionPane pane = new JOptionPane(panel, JOptionPane.QUESTION_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
-            javax.swing.JDialog dialog = pane.createDialog(null, TITLE);
-            present(dialog);
-            dialog.addWindowFocusListener(new java.awt.event.WindowAdapter() {
-                @Override
-                public void windowGainedFocus(java.awt.event.WindowEvent e) {
-                    field.requestFocusInWindow();
+        char[][] typed = {null};
+        Outcome outcome = password(prompt, false, null, false, pw -> {
+            typed[0] = pw.clone();
+            return null;
+        });
+        return outcome == null ? null : typed[0];
+    }
+
+    /** Ověření hesla přímo v dialogu. */
+    interface Check {
+        /**
+         * Vrátí null, když heslo sedí (dialog se zavře), jinak text chyby, který dialog ukáže
+         * a nechá zadat heslo znovu. Pole s heslem se po návratu přepíše nulami: kdo heslo
+         * potřebuje dál, musí si ho zkopírovat. {@link Stop} dialog zavře bez dalších pokusů.
+         */
+        String test(char[] password);
+    }
+
+    /** Chyba nesouvisí s heslem (soubor, knihovna…): dialog zavřít a dál nezkoušet. */
+    static final class Stop extends RuntimeException {
+        Stop() {
+            super(null, null, false, false);
+        }
+    }
+
+    /** Heslo sedí (accepted), nebo ověření skončilo {@link Stop}; save = zaškrtnuté „Uložit do klíčenky“. */
+    record Outcome(boolean accepted, boolean save) {
+    }
+
+    /**
+     * Dialog pro heslo, který si ho sám ověří (check) a zůstane otevřený, dokud heslo nesedí:
+     * chyba se ukáže červeně nad polem a okno se o ni zvětší. S offerSave navíc zaškrtávátko
+     * „Uložit do klíčenky“ (výchozí stav saveChecked). problem je chyba, která se ukáže hned
+     * (např. neplatné heslo z klíčenky), jinak null. Počet pokusů se neomezuje: soubor i úložiště
+     * jde zkoušet offline, takže by limit nic nechránil. Vrátí null, když uživatel dialog zrušil.
+     */
+    static Outcome password(String prompt, boolean offerSave, String problem, boolean saveChecked,
+            Check check) {
+        return withDisplay(d -> {
+            Shell shell = newShell(d);
+            shell.setLayout(grid(1));
+            Label label = new Label(shell, SWT.WRAP);
+            label.setText(prompt);
+            Label error = new Label(shell, SWT.WRAP);
+            error.setForeground(d.getSystemColor(SWT.COLOR_RED));
+            GridData errorData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+            error.setLayoutData(errorData);
+            java.util.function.Consumer<String> showError = text -> {
+                error.setText(text == null ? "" : text);
+                errorData.exclude = text == null;
+                error.setVisible(text != null);
+            };
+            showError.accept(problem);
+            Text field = new Text(shell, SWT.BORDER | SWT.PASSWORD | SWT.SINGLE);
+            GridData fieldData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+            fieldData.widthHint = 320;
+            field.setLayoutData(fieldData);
+            Button save = null;
+            if (offerSave) {
+                save = new Button(shell, SWT.CHECK);
+                save.setText("Uložit do klíčenky (příště se nebude zadávat)");
+                save.setSelection(saveChecked);
+            }
+
+            Outcome[] result = new Outcome[1];
+            Button saveBox = save;
+            Composite buttons = buttonRow(shell);
+            Button cancel = button(buttons, "Zrušit");
+            Button ok = button(buttons, "OK");
+            ok.addListener(SWT.Selection, e -> {
+                boolean wantSave = saveBox != null && saveBox.getSelection();
+                char[] password = field.getTextChars();
+                String verdict;
+                ok.setEnabled(false);
+                shell.setCursor(d.getSystemCursor(SWT.CURSOR_WAIT));
+                try {
+                    verdict = check.test(password);
+                } catch (Stop stop) {
+                    result[0] = new Outcome(false, wantSave);
+                    shell.close();
+                    return;
+                } finally {
+                    java.util.Arrays.fill(password, '\0');
+                    if (!shell.isDisposed()) {
+                        shell.setCursor(null);
+                        ok.setEnabled(true);
+                    }
                 }
+                if (verdict == null) {
+                    result[0] = new Outcome(true, wantSave);
+                    shell.close();
+                    return;
+                }
+                showError.accept(verdict);
+                field.setText("");
+                // Okno se zvětší o řádek s chybou (šířku nezmenšovat).
+                int width = shell.getSize().x;
+                shell.pack();
+                org.eclipse.swt.graphics.Point size = shell.getSize();
+                shell.setSize(Math.max(width, size.x), size.y);
+                shell.setMinimumSize(shell.getSize());
+                field.setFocus();
             });
-            dialog.setVisible(true);
-            dialog.dispose();
-            Object value = pane.getValue();
-            return Integer.valueOf(JOptionPane.OK_OPTION).equals(value) ? field.getPassword() : null;
+            cancel.addListener(SWT.Selection, e -> shell.close());
+            shell.setDefaultButton(ok);
+
+            runModal(shell, field);
+            return result[0];
         });
     }
 
@@ -55,257 +154,257 @@ final class Dialogs {
     }
 
     /**
-     * Okno s výběrem zdroje certifikátů. Tlačítko „Přidat soubor…“ otevře nativní dialog GTK
-     * (java.awt.FileDialog) jako modální okno nad tímto oknem; vybraný soubor se přidá do seznamu.
+     * Okno s výběrem zdroje certifikátů. Tlačítko „Přidat soubor…“ otevře nativní výběr souboru
+     * jako modální okno nad tímto oknem; vybraný soubor se přidá do seznamu.
      * Vrací null při zrušení.
      */
-    static Choice chooseSource(String prompt, java.util.List<String> labels, boolean allowFiles) {
-        return onEdt(() -> {
-            javax.swing.JDialog dialog = new javax.swing.JDialog((java.awt.Frame) null, TITLE, true);
-            present(dialog);
-            javax.swing.DefaultListModel<String> model = new javax.swing.DefaultListModel<>();
-            labels.forEach(model::addElement);
-            java.util.List<Path> added = new java.util.ArrayList<>();
-            javax.swing.JList<String> list = new javax.swing.JList<>(model);
-            list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
-            list.setVisibleRowCount(Math.max(4, Math.min(labels.size() + 1, 10)));
-            if (!model.isEmpty()) {
-                list.setSelectedIndex(0);
-            }
-            AtomicReference<Choice> result = new AtomicReference<>();
+    static Choice chooseSource(String prompt, List<String> labels, boolean allowFiles,
+            java.util.function.IntPredicate removable, java.util.function.IntConsumer remove) {
+        return withDisplay(d -> {
+            Shell shell = newShell(d);
+            shell.setLayout(grid(1));
+            new Label(shell, SWT.WRAP).setText(prompt);
 
-            javax.swing.JButton ok = new javax.swing.JButton("Použít");
-            javax.swing.JButton cancel = new javax.swing.JButton("Zrušit");
-            javax.swing.JButton addFile = new javax.swing.JButton("Přidat soubor…");
+            // Položky seznamu: zdroj z labels (index), nebo soubor přidaný v tomto okně (file).
+            record Item(int index, Path file) {
+            }
+            List<Item> items = new ArrayList<>();
+            org.eclipse.swt.widgets.List list =
+                    new org.eclipse.swt.widgets.List(shell, SWT.BORDER | SWT.SINGLE | SWT.V_SCROLL);
+            for (int i = 0; i < labels.size(); i++) {
+                items.add(new Item(i, null));
+                list.add(labels.get(i));
+            }
+            GridData listData = new GridData(SWT.FILL, SWT.FILL, true, true);
+            listData.widthHint = 560;
+            listData.heightHint = list.getItemHeight() * Math.max(4, Math.min(labels.size() + 1, 10));
+            list.setLayoutData(listData);
+            if (!labels.isEmpty()) {
+                list.select(0);
+            }
+
+            Choice[] result = new Choice[1];
+
+            Composite row = new Composite(shell, SWT.NONE);
+            row.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+            GridLayout rowLayout = new GridLayout(2, false);
+            rowLayout.marginWidth = 0;
+            rowLayout.marginHeight = 0;
+            row.setLayout(rowLayout);
+            Composite fileButtons = new Composite(row, SWT.NONE);
+            fileButtons.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false));
+            GridLayout fileLayout = new GridLayout(2, false);
+            fileLayout.marginWidth = 0;
+            fileLayout.marginHeight = 0;
+            fileButtons.setLayout(fileLayout);
+            Button addFile = null;
+            Button removeFile = null;
+            if (allowFiles) {
+                addFile = new Button(fileButtons, SWT.PUSH);
+                addFile.setText("Přidat soubor…");
+                removeFile = new Button(fileButtons, SWT.PUSH);
+                removeFile.setText("Odebrat soubor");
+            }
+            Composite buttons = new Composite(row, SWT.NONE);
+            buttons.setLayoutData(new GridData(SWT.END, SWT.CENTER, true, false));
+            GridLayout buttonsLayout = new GridLayout(2, true);
+            buttonsLayout.marginWidth = 0;
+            buttonsLayout.marginHeight = 0;
+            buttons.setLayout(buttonsLayout);
+            Button cancel = button(buttons, "Zrušit");
+            Button ok = button(buttons, "Vybrat");
+
+            Button removeButton = removeFile;
+            Runnable updateButtons = () -> {
+                int i = list.getSelectionIndex();
+                ok.setEnabled(i >= 0);
+                if (removeButton != null) {
+                    removeButton.setEnabled(i >= 0
+                            && (items.get(i).file() != null || removable.test(items.get(i).index())));
+                }
+            };
+            updateButtons.run();
+
             Runnable accept = () -> {
-                int i = list.getSelectedIndex();
+                int i = list.getSelectionIndex();
                 if (i < 0) {
                     return;
                 }
-                result.set(i < labels.size() ? new Choice(i, null) : new Choice(-1, added.get(i - labels.size())));
-                dialog.setVisible(false);
+                Item item = items.get(i);
+                result[0] = item.file() == null ? new Choice(item.index(), null) : new Choice(-1, item.file());
+                shell.close();
             };
-            ok.addActionListener(e -> accept.run());
-            cancel.addActionListener(e -> dialog.setVisible(false));
-            ok.setEnabled(!model.isEmpty());
-            list.addListSelectionListener(e -> ok.setEnabled(list.getSelectedIndex() >= 0));
-            list.addMouseListener(new java.awt.event.MouseAdapter() {
-                @Override
-                public void mouseClicked(java.awt.event.MouseEvent e) {
-                    if (e.getClickCount() == 2) {
-                        accept.run();
+            ok.addListener(SWT.Selection, e -> accept.run());
+            cancel.addListener(SWT.Selection, e -> shell.close());
+            list.addListener(SWT.Selection, e -> updateButtons.run());
+            list.addListener(SWT.DefaultSelection, e -> accept.run()); // dvojklik nebo Enter
+            if (addFile != null) {
+                addFile.addListener(SWT.Selection, e -> {
+                    Path file = pickFile(shell);
+                    if (file == null) {
+                        return;
                     }
-                }
-            });
-            // Nativní dialog GTK se k oknu Javy neumí připojit jako modální (pod XWaylandem
-            // nedostane nadřazené okno), proto okno výběru na tu dobu skryjeme.
-            java.util.concurrent.atomic.AtomicBoolean wantFile = new java.util.concurrent.atomic.AtomicBoolean();
-            AtomicReference<java.awt.Rectangle> anchor = new AtomicReference<>();
-            addFile.addActionListener(e -> {
-                anchor.set(dialog.getBounds());
-                wantFile.set(true);
-                dialog.setVisible(false);
-            });
+                    items.add(new Item(-1, file));
+                    list.add("Soubor " + file.getFileName() + "  (" + file + ")");
+                    list.select(list.getItemCount() - 1);
+                    list.showSelection();
+                    updateButtons.run();
+                });
+                // Odebere jen ze seznamu LibreSDAT; soubor na disku zůstane.
+                removeButton.addListener(SWT.Selection, e -> {
+                    int i = list.getSelectionIndex();
+                    if (i < 0) {
+                        return;
+                    }
+                    Item item = items.remove(i);
+                    if (item.file() == null) {
+                        remove.accept(item.index());
+                    }
+                    list.remove(i);
+                    if (list.getItemCount() > 0) {
+                        list.select(Math.min(i, list.getItemCount() - 1));
+                    }
+                    updateButtons.run();
+                    list.setFocus();
+                });
+            }
+            shell.setDefaultButton(ok);
 
-            JPanel buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 6, 0));
-            if (allowFiles) {
-                JPanel left = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
-                left.add(addFile);
-                JPanel row = new JPanel(new BorderLayout());
-                row.add(left, BorderLayout.WEST);
-                row.add(buttons, BorderLayout.EAST);
-                buttons.add(cancel);
-                buttons.add(ok);
-                buttons = row;
-            } else {
-                buttons.add(cancel);
-                buttons.add(ok);
-            }
-            JPanel content = new JPanel(new BorderLayout(0, 10));
-            content.setBorder(javax.swing.BorderFactory.createEmptyBorder(14, 14, 14, 14));
-            content.add(new JLabel(prompt), BorderLayout.NORTH);
-            content.add(new javax.swing.JScrollPane(list), BorderLayout.CENTER);
-            content.add(buttons, BorderLayout.SOUTH);
-            dialog.setContentPane(content);
-            dialog.getRootPane().setDefaultButton(ok);
-            dialog.getRootPane().registerKeyboardAction(e -> dialog.setVisible(false),
-                    javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
-                    javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
-            dialog.pack();
-            dialog.setMinimumSize(new java.awt.Dimension(560, dialog.getHeight()));
-            dialog.setLocationRelativeTo(null);
-            // Nic k výběru: rovnou nabídnout soubor.
-            boolean fileFirst = model.isEmpty() && allowFiles;
-            while (true) {
-                if (fileFirst) {
-                    wantFile.set(true);
-                    fileFirst = false;
-                } else {
-                    wantFile.set(false);
-                    dialog.setVisible(true); // čeká na Použít / Zrušit / Přidat soubor
-                }
-                if (!wantFile.get()) {
-                    break;
-                }
-                Path file = pickFile(anchor.get());
-                if (file != null) {
-                    added.add(file);
-                    model.addElement("Soubor " + file.getFileName() + "  (" + file + ")");
-                    list.setSelectedIndex(model.size() - 1);
-                    list.ensureIndexIsVisible(model.size() - 1);
-                    ok.setEnabled(true);
-                } else if (model.isEmpty()) {
-                    break; // zrušeno a není z čeho vybírat
-                }
-            }
-            dialog.dispose();
-            return result.get();
+            // Prázdný seznam: výběr souboru neotvírat sám (uživatel by neměl kontext),
+            // jen na „Přidat soubor…“ dát fokus.
+            runModal(shell, labels.isEmpty() && addFile != null ? addFile : list);
+            return result[0];
         });
     }
 
-    /** Nativní (GTK) výběr souboru .p12/.pfx, null při zrušení. */
-    private static Path pickFile(java.awt.Rectangle anchor) {
-        java.awt.FileDialog fd = new java.awt.FileDialog((java.awt.Frame) null,
-                "Vyberte soubor s certifikátem a klíčem (.p12, .pfx)", java.awt.FileDialog.LOAD);
-        // Bez nadřazeného okna by ho správce oken umístil kamkoli; vycentrujeme ho na okno výběru.
-        // GTK počítá v logických pixelech (Gdk/WindowScalingFactor), AWT v pixelech X serveru.
-        int scale = gtkScale();
-        java.awt.Rectangle around = anchor != null ? anchor
-                : java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        java.awt.Rectangle monitor = monitorAt(new java.awt.Point((int) around.getCenterX(), (int) around.getCenterY()));
-        java.awt.Dimension size = gtkFileChooserSize(); // logické pixely GTK
-        int w = Math.min(size.width * scale, monitor.width);
-        int h = Math.min(size.height * scale, monitor.height);
-        int x = clamp((int) around.getCenterX() - w / 2, monitor.x, monitor.x + monitor.width - w);
-        int y = clamp((int) around.getCenterY() - h / 2, monitor.y, monitor.y + monitor.height - h);
-        fd.setLocation(x / scale, y / scale);
-        fd.setDirectory(System.getProperty("user.home"));
-        fd.setFilenameFilter((dir, name) -> {
-            String n = name.toLowerCase(java.util.Locale.ROOT);
-            return n.endsWith(".p12") || n.endsWith(".pfx");
-        });
-        fd.setVisible(true);
-        String file = fd.getFile();
-        String dir = fd.getDirectory();
-        fd.dispose();
-        return file == null ? null : Path.of(dir == null ? "" : dir, file).toAbsolutePath();
-    }
-
-    static boolean confirm(String message) {
-        Boolean yes = onEdt(() -> {
-            JOptionPane pane = new JOptionPane(message, JOptionPane.QUESTION_MESSAGE, JOptionPane.YES_NO_OPTION);
-            javax.swing.JDialog dialog = pane.createDialog(null, TITLE);
-            present(dialog);
-            dialog.setVisible(true);
-            dialog.dispose();
-            return Integer.valueOf(JOptionPane.YES_OPTION).equals(pane.getValue());
-        });
-        return Boolean.TRUE.equals(yes);
+    /** Nativní výběr souboru .p12/.pfx, null při zrušení. */
+    private static Path pickFile(Shell parent) {
+        FileDialog fd = new FileDialog(parent, SWT.OPEN);
+        fd.setText("Vyberte soubor s certifikátem a klíčem (.p12, .pfx)");
+        fd.setFilterPath(System.getProperty("user.home"));
+        fd.setFilterExtensions(new String[] {"*.p12;*.pfx;*.P12;*.PFX", "*"});
+        fd.setFilterNames(new String[] {"Certifikát s klíčem (*.p12, *.pfx)", "Všechny soubory"});
+        String file = fd.open();
+        return file == null ? null : Path.of(file).toAbsolutePath();
     }
 
     static void error(String message) {
-        onEdt(() -> {
-            JOptionPane pane = new JOptionPane(message, JOptionPane.ERROR_MESSAGE);
-            javax.swing.JDialog dialog = pane.createDialog(null, TITLE);
-            present(dialog);
-            dialog.setVisible(true);
-            dialog.dispose();
-            return null;
-        });
+        withDisplay(d -> messageBox(d, SWT.ICON_ERROR | SWT.OK, message));
     }
 
-    private static int clamp(int v, int min, int max) {
-        return Math.max(min, Math.min(v, max));
-    }
-
-    /** Obdélník monitoru, na kterém leží bod (v pixelech X serveru). */
-    private static java.awt.Rectangle monitorAt(java.awt.Point p) {
-        java.awt.GraphicsEnvironment ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment();
-        for (java.awt.GraphicsDevice d : ge.getScreenDevices()) {
-            java.awt.Rectangle r = d.getDefaultConfiguration().getBounds();
-            if (r.contains(p)) {
-                return r;
-            }
-        }
-        return ge.getDefaultScreenDevice().getDefaultConfiguration().getBounds();
-    }
-
-    /** Škálování oken GTK (XSETTINGS Gdk/WindowScalingFactor, případně GDK_SCALE). */
-    private static int gtkScale() {
+    /** Nativní zpráva GTK. Potřebuje nadřazené okno, tak dostane neviditelné. */
+    private static int messageBox(Display d, int style, String message) {
+        Shell owner = new Shell(d);
         try {
-            String env = System.getenv("GDK_SCALE");
-            if (env != null && !env.isBlank()) {
-                return Math.max(1, Integer.parseInt(env.strip()));
-            }
-            Object v = java.awt.Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Gdk/WindowScalingFactor");
-            if (v instanceof Integer i && i > 0) {
-                return i;
-            }
-        } catch (Exception ignored) {
-            // výchozí 1
+            MessageBox box = new MessageBox(owner, style | SWT.APPLICATION_MODAL);
+            box.setText(TITLE);
+            box.setMessage(message);
+            return box.open();
+        } finally {
+            owner.dispose();
         }
-        return 1;
     }
 
-    /** Uložená velikost souborového dialogu GTK (gsettings), jinak odhad. */
-    private static java.awt.Dimension gtkFileChooserSize() {
+    private static Shell newShell(Display d) {
+        Shell shell = new Shell(d, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
+        shell.setText(TITLE);
+        return shell;
+    }
+
+    private static GridLayout grid(int columns) {
+        GridLayout layout = new GridLayout(columns, false);
+        layout.marginWidth = MARGIN;
+        layout.marginHeight = MARGIN;
+        layout.verticalSpacing = 10;
+        return layout;
+    }
+
+    /** Řádek tlačítek zarovnaný doprava. */
+    private static Composite buttonRow(Shell shell) {
+        Composite buttons = new Composite(shell, SWT.NONE);
+        buttons.setLayoutData(new GridData(SWT.END, SWT.CENTER, true, false));
+        GridLayout layout = new GridLayout(2, true);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        buttons.setLayout(layout);
+        return buttons;
+    }
+
+    private static Button button(Composite parent, String text) {
+        Button b = new Button(parent, SWT.PUSH);
+        b.setText(text);
+        GridData data = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        data.widthHint = Math.max(90, b.computeSize(SWT.DEFAULT, SWT.DEFAULT).x);
+        b.setLayoutData(data);
+        return b;
+    }
+
+    /** Zobrazí okno uprostřed obrazovky a točí smyčku událostí, dokud se nezavře. */
+    private static void runModal(Shell shell, org.eclipse.swt.widgets.Control focus) {
+        // Velikost a polohu nastavíme před zobrazením (poloha platí jen v X11; na Waylandu okno
+        // umisťuje kompozitor). Na KDE ale GTK při open() velikost zahodí a okno by bylo malé
+        // s oříznutým obsahem, a skutečné dekorace okna (KDE je kreslí samo) se navíc znají až
+        // po zobrazení. Proto pack() ještě jednou po open().
+        shell.pack();
+        org.eclipse.swt.graphics.Rectangle area = shell.getDisplay().getPrimaryMonitor().getClientArea();
+        org.eclipse.swt.graphics.Point size = shell.getSize();
+        shell.setLocation(area.x + (area.width - size.x) / 2, area.y + (area.height - size.y) / 2);
+        shell.open();
+        shell.pack();
+        shell.setMinimumSize(shell.getSize());
+        shell.forceActive();
+        focus.setFocus();
+        Display d = shell.getDisplay();
+        // Esc zavře dialog. SWT to samo dělá jen u oken s nadřazeným oknem, a to naše nemají.
+        org.eclipse.swt.widgets.Listener escape = e -> {
+            if (e.detail == SWT.TRAVERSE_ESCAPE && e.widget instanceof org.eclipse.swt.widgets.Control c
+                    && c.getShell() == shell) {
+                e.doit = false;
+                shell.close();
+            }
+        };
+        d.addFilter(SWT.Traverse, escape);
         try {
-            Process p = new ProcessBuilder("gsettings", "get", "org.gtk.Settings.FileChooser", "window-size")
-                    .redirectErrorStream(true).start();
-            if (p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
-                String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\((\\d+),\\s*(\\d+)\\)").matcher(out);
-                if (m.find() && Integer.parseInt(m.group(1)) > 0 && Integer.parseInt(m.group(2)) > 0) {
-                    return new java.awt.Dimension(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)));
+            while (!shell.isDisposed()) {
+                if (!d.readAndDispatch()) {
+                    d.sleep();
                 }
-            } else {
-                p.destroyForcibly();
             }
-        } catch (Exception ignored) {
-            // gsettings není k dispozici
+        } finally {
+            d.removeFilter(SWT.Traverse, escape);
         }
-        return new java.awt.Dimension(900, 620);
+        // Dořešit události po zavření, aby okno opravdu zmizelo dřív, než host pokračuje.
+        while (d.readAndDispatch()) {
+            // nic
+        }
+    }
+
+    private static <T> T withDisplay(Function<Display, T> body) {
+        try {
+            if (display == null || display.isDisposed()) {
+                Display.setAppName(TITLE);
+                Display.setAppVersion(Version.VERSION);
+                display = new Display();
+            }
+            return body.apply(display);
+        } catch (SWTError | LinkageError | RuntimeException e) {
+            throw new Unavailable(e);
+        }
     }
 
     /**
-     * Okno se po otevření samo vyžádá popředí a fokus (bez „vždy navrchu“). Prohlížeč, který
-     * podpis spustil, ztratí fokus, takže to správce oken obvykle povolí.
+     * Dialog nejde zobrazit (SWT nebo GTK nefunguje). Je to Error, ne výjimka: dialogy se volají
+     * i z callbacků DSS uvnitř catch (Exception), kde by se chyba ztratila jako „špatné heslo“.
+     * Host ho převede na chybu volané funkce.
      */
-    private static void present(java.awt.Window window) {
-        window.setAutoRequestFocus(true);
-        window.addWindowListener(new java.awt.event.WindowAdapter() {
-            @Override
-            public void windowOpened(java.awt.event.WindowEvent e) {
-                window.toFront();
-                window.requestFocus();
-            }
-        });
-        // I při opakovaném zobrazení (návrat z výběru souboru).
-        window.addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override
-            public void componentShown(java.awt.event.ComponentEvent e) {
-                SwingUtilities.invokeLater(() -> {
-                    window.toFront();
-                    window.requestFocus();
-                });
-            }
-        });
-    }
-
-    private static <T> T onEdt(java.util.function.Supplier<T> body) {
-        AtomicReference<T> result = new AtomicReference<>();
-        Runnable task = () -> result.set(body.get());
-        try {
-            if (SwingUtilities.isEventDispatchThread()) {
-                task.run();
-            } else {
-                SwingUtilities.invokeAndWait(task);
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (InvocationTargetException e) {
-            Log.error("Chyba dialogu", e.getCause());
+    static final class Unavailable extends Error {
+        Unavailable(Throwable cause) {
+            super(message(cause), cause);
         }
-        return result.get();
+
+        static String message(Throwable cause) {
+            return "Dialogy LibreSDAT nejde otevřít (SWT/GTK): " + cause
+                    + ". Podrobnosti v " + Log.stateDir().resolve("host.log");
+        }
     }
 }

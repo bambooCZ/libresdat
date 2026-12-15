@@ -90,6 +90,9 @@ jobs:
           # Název bez verze, aby fungoval odkaz releases/latest/download/libresdat.zip.
           mkdir -p dist/libresdat/packaging
           cp target/libresdat-host.jar dist/libresdat/libresdat-host.jar
+          # SWT (dialogy) pro x86_64 a aarch64; install.sh vybere podle architektury Javy.
+          mkdir -p dist/libresdat/.swt
+          cp target/swt/org.eclipse.swt.gtk.linux.*.jar dist/libresdat/.swt/
           cp "dist/libresdat-$VERSION.xpi" dist/libresdat/libresdat.xpi
           cp install.sh README.md LICENSE dist/libresdat/
           cp packaging/* dist/libresdat/packaging/

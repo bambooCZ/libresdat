@@ -27,8 +27,13 @@ implementation of the same protocol.*
 
 ## Instalace
 
-Potřebujete **Javu 17 nebo novější** a **Firefox 140 nebo novější**
-(Arch: `pacman -S jre-openjdk`, Debian/Ubuntu: `apt install openjdk-17-jre`).
+Potřebujete **Javu 21 nebo novější**, **Firefox 140 nebo novější** (včetně ESR) a `unzip`;
+připojení k internetu instalace nepotřebuje. Pro ukládání hesel do klíčenky se hodí ještě
+`secret-tool`:
+
+- Arch: `pacman -S jre-openjdk unzip libsecret`
+- Debian 13, Ubuntu 22.04 a novější: `apt install openjdk-21-jre unzip libsecret-tools`
+  (Debian 12 Javu 21 nemá)
 
 1. Stáhněte **[libresdat.zip](https://github.com/bambooCZ/libresdat/releases/latest/download/libresdat.zip)**
    (vždy nejnovější verze).
@@ -43,9 +48,17 @@ Potřebujete **Javu 17 nebo novější** a **Firefox 140 nebo novější**
 3. Ve Firefoxu přidejte rozšíření: `about:addons` → ⚙ → *Instalovat doplněk ze souboru…*
    → `libresdat/libresdat.xpi` (nebo soubor přetáhněte do okna Firefoxu) a potvrďte.
 
+Firefox z balíčku snap (výchozí v Ubuntu) se při prvním otevření SDAT zeptá *Allow Firefox
+to start WebExtension backend?* („LibreSDAT – podepisování vstupních zpráv SDAT ČNB“).
+Potvrďte *Allow*; host pak běží mimo sandbox snapu a najde i certifikáty v profilu
+`~/snap/firefox/common/.mozilla/firefox`. Povolení jde později změnit v nastavení soukromí.
+
 `install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
-(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba. Po přidání
-rozšíření můžete rozbalený adresář smazat. Novou verzi nainstalujete stejně, přepíše tu předchozí.
+(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root není potřeba. Knihovna
+[SWT](https://eclipse.dev/eclipse/swt/), na které běží dialogy, je v zipu (skrytý adresář
+`.swt/`) pro obě podporované architektury, x86_64 a aarch64 (arm64); `install.sh`
+nainstaluje tu, která odpovídá vaší Javě. Po přidání rozšíření můžete rozbalený adresář
+smazat. Novou verzi nainstalujete stejně, přepíše tu předchozí.
 Číslo verze je v souboru `VERSION` v rozbaleném adresáři; starší verze najdete
 v [seznamu release](https://github.com/bambooCZ/libresdat/releases).
 
@@ -58,6 +71,9 @@ poskytují stránce stejné rozhraní.
 podpis vstupní zprávy ve Firefoxu, odeslání a zpracování ve stavu `DOKONCENO`.
 V produkčním SDAT zatím vyzkoušený není. Dokud nebude ověřený delší dobu, nechte si
 pro odevzdávání výkazů záložní cestu (utilitu ČNB nebo podporované prostředí).
+
+Dialogy hostu jsou vyzkoušené v GNOME a KDE Plasma (Wayland), v Cinnamonu a XFCE (X11),
+s Firefoxem ze snapu v Ubuntu a na aarch64 (Raspberry Pi 4).
 
 ## Jak to funguje
 
@@ -77,7 +93,10 @@ stránka SDAT ──▶ rozšíření LibreSDAT ──▶ nativní host LibreSDA
   i `navigator.*`). Jinde se Firefox chová beze změny a nic se nenastavuje ručně.
 - **`src/`**: nativní host v Javě. Obsluhuje protokol, vybírá certifikát a podepisuje
   ve formátu **XAdES Baseline-B, detached, SHA-256**, který SDAT vyžaduje. Používá
-  knihovnu [EU DSS](https://github.com/esig/dss).
+  knihovnu [EU DSS](https://github.com/esig/dss). Dialogy (výběr certifikátu, heslo, PIN)
+  jsou nativní okna GTK přes [SWT](https://eclipse.dev/eclipse/swt/), na Waylandu běží
+  přímo, bez XWaylandu. Výběr souboru jde přes xdg-desktop-portal, takže na KDE se otevře
+  dialog KDE.
 
 **Oprávnění rozšíření** a k čemu je potřebuje:
 
@@ -94,15 +113,16 @@ nedělá.
 
 ## Požadavky
 
-- **Java 17 nebo novější** (za běhu),
+- **Java 21 nebo novější** (za běhu),
+- **GTK 3** (za běhu; je ho potřeba i pro Firefox, takže už v systému je),
 - **Maven 3** (jen pro sestavení),
-- **Firefox 140 nebo novější** (ESR 140 stačí).
+- **Firefox 140 nebo novější** (včetně ESR).
 
 Rozšíření je zatím jen pro Firefox. V Chrome a Edge knihovna I.CA hledá rozšíření podle
 pevného ID od I.CA, takže by naše rozšíření nenašla.
 
 Na Arch Linuxu: `pacman -S jdk-openjdk maven`. Na Debianu a Ubuntu:
-`apt install openjdk-17-jdk maven`.
+`apt install openjdk-21-jdk maven`.
 
 ## Sestavení ze zdrojů
 
@@ -113,9 +133,12 @@ Ručně:
 ```sh
 git clone https://github.com/bambooCZ/libresdat.git
 cd libresdat
-mvn package        # vytvoří target/libresdat-host.jar
+mvn package        # vytvoří target/libresdat-host.jar, SWT zkopíruje do target/swt/
 ./install.sh
 ```
+
+Verze SWT je jen v `pom.xml` (`swt.version`). Release přibalí SWT z `target/swt/` do zipu
+jako `.swt/`; `install.sh` ho bere odtud, při sestavení ze zdrojů přímo z `target/swt/`.
 
 Kromě Javy je potřeba **Maven 3**. Rozšíření ze zdrojů se načítá jako dočasný doplněk:
 `about:debugging` → *Tento Firefox* → *Načíst dočasný doplněk…* →
@@ -127,7 +150,7 @@ Při načítání certifikátů se LibreSDAT zeptá, odkud je vzít:
 
 | Zdroj | Poznámka |
 |---|---|
-| **Soubor `.p12` / `.pfx`** | Přidáte tlačítkem *Přidat soubor…*. Po prvním úspěšném otevření si ho LibreSDAT zapamatuje. |
+| **Soubor `.p12` / `.pfx`** | Přidáte tlačítkem *Přidat soubor…*. Po prvním úspěšném otevření si ho LibreSDAT zapamatuje; ze seznamu ho odeberete tlačítkem *Odebrat soubor* (soubor na disku zůstane). |
 | **Čipová karta nebo token** | Všechny moduly PKCS#11 registrované v p11-kit (ProID, OpenSC/PIV, …) se najdou samy. |
 | **Certifikáty Firefoxu a Thunderbirdu** | Identity importované v *Nastavení → Certifikáty → Osobní*. Databáze profilu se čte jen pro čtení, prohlížeč tedy může běžet. |
 | **Sdílené úložiště NSS** (`~/.pki/nssdb`) | Úložiště, které používají Chrome, Chromium a nástroje NSS. |
@@ -135,10 +158,13 @@ Při načítání certifikátů se LibreSDAT zeptá, odkud je vzít:
 
 Profily a úložiště bez platné identity se v nabídce nezobrazují.
 
-**Hesla v klíčence.** Je-li úložiště NSS chráněné heslem, LibreSDAT po úspěšném zadání
-nabídne uložení hesla do klíčenky (GNOME Keyring, KWallet, KeePassXC; přes `secret-tool`
-z balíčku libsecret). Klíčenka se odemyká přihlášením, takže se pak při podpisu nic
-nezadává.
+**Hesla v klíčence.** Dialog s heslem k souboru `.p12` nebo k úložišti NSS má zaškrtávátko
+*Uložit do klíčenky* (GNOME Keyring, KWallet, KeePassXC; přes `secret-tool` z libsecret).
+Uloží se jen heslo, které soubor nebo úložiště skutečně otevřelo. Klíčenka se odemyká
+přihlášením, takže se pak při podpisu nic nezadává. Když heslo v klíčence přestane sedět,
+dialog to řekne a nové heslo staré nahradí. PIN ke kartě se do klíčenky neukládá: kdokoli
+pod vaším účtem by s ním mohl podepisovat bez vás. Bez `secret-tool` se zaškrtávátko
+nezobrazí.
 
 Příklad, jak uložit identitu do `~/.pki/nssdb`:
 
@@ -188,7 +214,8 @@ k podepisování ale zpřístupní jen na portu 8765; jiné lokální aplikace h
   stránka na `localhost:8765`, ne ostatní weby ČNB, jiné weby ani jiné lokální aplikace.
 - Rozšíření nemá oprávnění ke cookies a nic neodesílá mimo počítač. Data jdou jen
   do lokálního hostu, zprávu do SDAT odesílá stránka.
-- Každý podpis potvrzujete v dialogu hostu (výběr certifikátu, heslo nebo PIN).
+- Certifikát pro podpis vybíráte v dialogu hostu a heslo nebo PIN zadáváte tam, ne na
+  stránce (heslo jen tehdy, když ho nemáte uložené v klíčence).
 - Hesla a podepisovaná data se nezapisují do logu.
 - Rozšíření z [release](https://github.com/bambooCZ/libresdat/releases) je podepsané
   Mozillou a Firefox jeho podpis ověřuje.
@@ -202,8 +229,8 @@ může všechno, co můžete vy:
 - přečíst soubor `.p12` nebo úložiště NSS a heslo z klíčenky. Klíčenka je po přihlášení
   odemčená pro všechny programy pod vaším účtem, takže klíč ukradne hned, aniž by čekal
   na podpis;
-- zachytit stisky kláves v dialozích hostu. Ty běží v Javě přes XWayland a v X11 může
-  číst klávesy jiných oken kterýkoli X11 program.
+- zachytit stisky kláves v dialozích hostu. V X11 to umí kterýkoli program, na Waylandu
+  program ve skupině `input` (čte klávesnici přímo z `/dev/input`).
 
 U klíče v souboru (`.p12`, NSS, TPM přes tpm2-pkcs11 se softwarovým PINem) tak
 kompromitace účtu znamená kompromitaci klíče. Nejlepší ochranou je **klíč na čipové
@@ -239,5 +266,12 @@ LibreSDAT je šířen pod licencí [GNU LGPL 2.1](LICENSE). Výsledný JAR obsah
 třetích stran: [EU DSS](https://github.com/esig/dss) (LGPL 2.1), Jackson a Apache Commons
 (Apache 2.0) a SLF4J (MIT). Zdrojové kódy všech jsou veřejně dostupné a každou z nich lze
 nahradit vlastní verzí úpravou `pom.xml` a novým sestavením.
+
+Dialogy používají [Eclipse SWT](https://eclipse.dev/eclipse/swt/) (EPL 2.0). Release ho
+obsahuje beze změny jako samostatné JARy v adresáři `.swt/` (nejsou součástí výsledného JARu,
+spouštěč je přidá do classpath zvlášť). Licenční podmínky SWT a jeho součástí jsou v souboru
+`about.html` uvnitř každého z nich; zdrojové kódy jsou na
+[GitHubu Eclipse](https://github.com/eclipse-platform/eclipse.platform.swt) a SWT jde nahradit
+jinou verzí změnou `swt.version` v `pom.xml`.
 
 LibreSDAT není produktem ČNB ani I.CA a nijak s nimi nesouvisí.

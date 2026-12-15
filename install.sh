@@ -21,16 +21,60 @@ else
 fi
 XPI=$SRC/libresdat.xpi
 
+# Dialogy používají SWT (nativní GTK). Jeho JAR obsahuje nativní knihovny, takže musí
+# odpovídat architektuře Javy (ne jádra: 32bitová Java na 64bitovém jádře je běžná).
+# Release má SWT (x86_64, aarch64) v .swt/, sestavení ze zdrojů v target/swt/.
+BASE=$(dirname "$JAR")
+
 if [ ! -f "$JAR" ]; then
     echo "Chybí $JAR – ze zdrojů nejdřív spusťte: mvn -q package" >&2
     exit 1
 fi
-if ! command -v java >/dev/null 2>&1; then
-    echo "Upozornění: java není v PATH. LibreSDAT potřebuje Javu 17 nebo novější." >&2
+if ! command -v unzip >/dev/null 2>&1; then
+    echo "Chybí program unzip" >&2
+    exit 1
+fi
+
+# Stejná Java, jakou použije spouštěč (packaging/libresdat-host).
+if [ -n "${LIBRESDAT_JAVA:-}" ]; then
+    JAVA=$LIBRESDAT_JAVA
+elif [ -n "${JAVA_HOME:-}" ]; then
+    JAVA=$JAVA_HOME/bin/java
+else
+    JAVA=java
+fi
+JAVA_ARCH=$("$JAVA" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *os\.arch = //p') || true
+if [ -z "$JAVA_ARCH" ]; then
+    echo "Java ($JAVA) nejde spustit. LibreSDAT potřebuje Javu 21 nebo novější." >&2
+    exit 1
+fi
+case $JAVA_ARCH in
+    amd64 | x86_64) ARCH=x86_64 ;;
+    aarch64 | arm64) ARCH=aarch64 ;;
+    *)
+        echo "Architektura Javy $JAVA_ARCH není podporovaná (LibreSDAT běží na x86_64 a aarch64)" >&2
+        exit 1
+        ;;
+esac
+
+SWT=
+for dir in "$BASE/.swt" "$BASE/swt"; do
+    for f in "$dir"/org.eclipse.swt.gtk.linux.$ARCH-*.jar; do
+        [ -f "$f" ] && SWT=$f && break 2
+    done
+done
+if [ -z "$SWT" ]; then
+    echo "Chybí SWT pro $ARCH (v $BASE/.swt/ ani $BASE/swt/)" >&2
+    echo "Ze zdrojů nejdřív spusťte: mvn -q package" >&2
+    exit 1
 fi
 
 mkdir -p "$DEST" "$MANIFEST_DIR"
 install -m 644 "$JAR" "$DEST/libresdat-host.jar"
+rm -rf "$DEST"/swt*.jar "$DEST/swt-lib"
+install -m 644 "$SWT" "$DEST/swt.jar"
+mkdir -p "$DEST/swt-lib"
+unzip -q -j -o "$SWT" 'libswt-*.so' -d "$DEST/swt-lib"
 install -m 755 "$SRC/packaging/libresdat-host" "$DEST/libresdat-host"
 
 cat > "$MANIFEST_DIR/libresdat.json" <<EOF
@@ -45,6 +89,13 @@ EOF
 
 echo "Host nainstalován do $DEST"
 echo "Manifest pro Firefox: $MANIFEST_DIR/libresdat.json"
+
+# Klíčenka je volitelná: bez secret-tool se jen nenabízí ukládání hesel.
+if ! command -v secret-tool >/dev/null 2>&1; then
+    echo
+    echo "Poznámka: chybí secret-tool, takže LibreSDAT nenabídne uložení hesel do klíčenky."
+    echo "  Debian/Ubuntu: sudo apt install libsecret-tools    Arch: sudo pacman -S libsecret"
+fi
 
 if [ -f "$XPI" ]; then
     echo
