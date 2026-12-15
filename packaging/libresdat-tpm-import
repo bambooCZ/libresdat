@@ -21,11 +21,16 @@ TOKEN=${2:-libresdat}
 KEYLABEL=$(basename "$PFX" | sed 's/\.[^.]*$//')
 export TPM2_PKCS11_TCTI=${TPM2_PKCS11_TCTI:-device:/dev/tpmrm0}
 
-for cmd in tpm2_ptool openssl; do
-    command -v "$cmd" >/dev/null || { echo "Chybí $cmd" >&2; exit 1; }
-done
-[ -r "$PFX" ] || { echo "Soubor $PFX nelze číst" >&2; exit 1; }
-[ -r /dev/tpmrm0 ] && [ -w /dev/tpmrm0 ] || { echo "Nemáte přístup k /dev/tpmrm0 (skupina tss, nové přihlášení)" >&2; exit 1; }
+fail() { echo "$*" >&2; exit 1; }
+
+# Hesla a PINy se zadávají skrytě, to jde jen v terminálu.
+[ -t 0 ] || fail "Spusťte v terminálu: heslo a PINy se zadávají skrytě, a to jinde nejde."
+command -v openssl >/dev/null || fail "Chybí openssl."
+command -v tpm2_ptool >/dev/null ||
+    fail "Chybí tpm2_ptool (balíček tpm2-pkcs11-tools)."
+[ -r "$PFX" ] || fail "Soubor $PFX nejde přečíst."
+[ -r /dev/tpmrm0 ] && [ -w /dev/tpmrm0 ] ||
+    fail "Nemáte přístup k TPM (/dev/tpmrm0). Přidejte se do skupiny tss (sudo usermod -aG tss \$USER) a znovu se přihlaste."
 
 umask 077
 TMP=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/libresdat-tpm.XXXXXX")
@@ -54,15 +59,27 @@ pkcs12 -nocerts -nodes -out "$TMP/key.pem"
 pkcs12 -clcerts -nokeys -out "$TMP/cert.pem"
 PASS=
 
-# Typ a velikost klíče: TPM obvykle umí RSA 2048/3072 a ECC P-256/P-384.
-INFO=$(openssl pkey -in "$TMP/key.pem" -noout -text | head -1)
-case "$INFO" in
-    *"Private-Key: (2048 bit"*|*"Private-Key: (3072 bit"*) ALG=rsa ;;
-    *"Private-Key: (256 bit"*|*"Private-Key: (384 bit"*) ALG=ecc ;;
-    *) echo "Nepodporovaný klíč pro TPM: $INFO" >&2; exit 1 ;;
+# Typ a velikost klíče: TPM obvykle umí RSA 2048/3072 a ECC P-256/P-384, RSA 4096 skoro žádné.
+TEXT=$(openssl pkey -in "$TMP/key.pem" -noout -text)
+INFO=$(printf '%s\n' "$TEXT" | head -1)
+BITS=$(printf '%s\n' "$INFO" | sed -n 's/.*(\([0-9]*\) bit.*/\1/p')
+case "$TEXT" in
+    *"ASN1 OID"*|*"NIST CURVE"*) ALG=ecc; NAME="ECC P-$BITS" ;;
+    *"modulus"*|*"Modulus"*) ALG=rsa; NAME="RSA $BITS" ;;
+    *) ALG=; NAME=$INFO ;;
 esac
+case "$ALG$BITS" in
+    rsa2048|rsa3072|ecc256|ecc384) ;;
+    *) fail "Klíč $NAME do TPM nejde: TPM umí nanejvýš RSA 2048/3072 a ECC P-256/P-384.
+Certifikát používejte dál jako soubor .p12/.pfx (v LibreSDAT tlačítko Přidat soubor…).
+Při příští obnově certifikátu si můžete říct o klíč RSA 3072." ;;
+esac
+# Ne každé TPM umí i RSA 3072 a P-384: zeptat se ho, než se cokoli zapíše.
+if command -v tpm2_testparms >/dev/null && ! tpm2_testparms -T "$TPM2_PKCS11_TCTI" "$ALG$BITS" >/dev/null 2>&1; then
+    fail "Toto TPM klíč $NAME neumí. Certifikát používejte dál jako soubor .p12/.pfx."
+fi
 SUBJECT=$(openssl x509 -in "$TMP/cert.pem" -noout -subject -nameopt utf8,sep_comma_plus)
-echo "Klíč: $INFO ($ALG)"
+echo "Klíč: $NAME"
 echo "Certifikát: $SUBJECT"
 
 # Úložiště tpm2-pkcs11 (~/.tpm2_pkcs11) a primární klíč v TPM.
