@@ -153,10 +153,12 @@ může všechno, co můžete vy:
 - zachytit stisky kláves v dialozích hostu. V X11 to umí kterýkoli program, na Waylandu
   program ve skupině `input` (čte klávesnici přímo z `/dev/input`).
 
-U klíče v souboru (`.p12`, NSS, TPM přes tpm2-pkcs11 se softwarovým PINem) tak
-kompromitace účtu znamená kompromitaci klíče. Klíč na čipové kartě nikdo nevytáhne,
-útočník by mohl nanejvýš podepisovat, dokud je karta ve čtečce a zná PIN. Čtečka
-s PIN padem zabrání i krádeži PINu.
+U klíče v souboru (`.p12`, NSS) tak kompromitace účtu znamená kompromitaci klíče.
+Klíč na čipové kartě nikdo nevytáhne, útočník by mohl nanejvýš podepisovat, dokud je
+karta ve čtečce a zná PIN. Čtečka s PIN padem zabrání i krádeži PINu. Klíč v TPM
+(tpm2-pkcs11) z počítače také odnést nejde, ale s odchyceným PINem jím útočník podepíše
+kdykoli, dokud má přístup k počítači; karta aspoň musí být ve čtečce. Původní `.p12`,
+ze kterého se klíč do TPM importoval, je pořád soubor a patří mimo počítač.
 
 **Tato rizika nejsou specifická pro LibreSDAT.** Oficiální komponenty I.CA mají stejnou
 stavbu: rozšíření prohlížeče a nativní aplikaci spuštěnou pod vaším účtem. Stránka SDAT
@@ -167,6 +169,18 @@ certifikát, ne program, který podpis vytvořil.
 Jedno riziko přidává LibreSDAT sám: **uložení hesla do klíčenky**. Je volitelné, ve
 výchozím stavu vypnuté, a týká se jen `.p12` a NSS. S uloženým heslem si škodlivý program
 vezme klíč hned, bez něj musí počkat, až heslo zadáte do dialogu.
+
+Pro srovnání: **úložiště certifikátů ve Windows** se ve výchozím stavu chová stejně jako
+zaškrtnuté *Uložit do klíčenky*. Soukromý klíč chrání DPAPI klíčem odvozeným
+z přihlášení, takže každý program pod vaším účtem jím podepisuje bez dotazu. Příznak
+„klíč nelze exportovat“ hlídá jen exportní funkce Windows; soubor s klíčem si program
+pod vaším účtem rozšifruje přes DPAPI sám, bez práv správce. Dotaz při každém použití
+přidá jen volba *Silná ochrana soukromého klíče* při importu, která je ve výchozím
+stavu vypnutá.
+
+Máte-li v počítači TPM, je lepší než ukládat heslo **přesunout do TPM samotný klíč**
+(viz [TPM](#certifikáty)). Klíč pak z počítače nejde zkopírovat, škodlivý program by
+s ním mohl nanejvýš podepisovat přímo na tomto počítači.
 
 ## Ladění
 
