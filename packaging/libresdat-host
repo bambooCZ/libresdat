@@ -14,4 +14,10 @@ fi
 if [ -z "$TPM2_PKCS11_TCTI" ] && [ -r /dev/tpmrm0 ] && [ -w /dev/tpmrm0 ]; then
     export TPM2_PKCS11_TCTI=device:/dev/tpmrm0
 fi
-exec "$JAVA" -jar "$DIR/libresdat-host.jar" "$@"
+# Výběr souboru přes xdg-desktop-portal: na KDE se otevře dialog KDE, na GNOME dialog GNOME.
+# Bez portálu GTK použije svůj vlastní.
+export GTK_USE_PORTAL="${GTK_USE_PORTAL:-1}"
+# Dialogy (SWT): install.sh dá do swt.jar verzi pro architekturu Javy a nativní knihovny
+# rozbalí do swt-lib/, jinak by si je SWT rozbalovalo do ~/.swt.
+exec "$JAVA" --enable-native-access=ALL-UNNAMED -Dswt.library.path="$DIR/swt-lib" \
+    -cp "$DIR/libresdat-host.jar:$DIR/swt.jar" cz.libresdat.host.Main "$@"
