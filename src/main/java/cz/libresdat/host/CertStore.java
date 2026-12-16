@@ -59,7 +59,7 @@ final class CertStore {
             }
         }
         current = found;
-        Log.info("Načteno certifikátů: " + found.size() + " z " + chosen.shortLabel());
+        Log.info("Načteno certifikátů: " + found.size());
         if (found.isEmpty()) {
             Dialogs.error("V " + chosen.shortLabel() + " není žádný platný certifikát pro podpis.");
             chosen = null; // příště nabídnout výběr znovu
@@ -90,7 +90,7 @@ final class CertStore {
                         String path = sources.get(i).path();
                         config.removePkcs12(path);
                         Keyring.clear(path);
-                        Log.info("Soubor " + sources.get(i).shortLabel() + " odebrán ze seznamu");
+                        Log.info("Soubor s certifikátem odebrán ze seznamu");
                     });
             if (choice == null) {
                 throw new HostException(HostException.CANCELLED, "Výběr certifikátu zrušen");
@@ -153,7 +153,7 @@ final class CertStore {
         for (Entry e : current) {
             if (e.cert().equals(wanted)) {
                 signer = e;
-                Log.info("Vybrán podepisující certifikát SN " + e.cert().getSerialNumber());
+                Log.info("Vybrán podepisující certifikát");
                 return;
             }
         }
@@ -211,7 +211,7 @@ final class CertStore {
     private static SignatureTokenConnection openPkcs12(Config.Source source) {
         Path file = Path.of(source.path());
         if (!Files.isReadable(file)) {
-            Log.warn("Soubor s certifikátem není dostupný: " + file);
+            Log.warn("Soubor s certifikátem není dostupný");
             Dialogs.error("Soubor s certifikátem není dostupný:\n" + file);
             return null;
         }
@@ -224,10 +224,10 @@ final class CertStore {
                 Pkcs12SignatureToken token = new Pkcs12SignatureToken(file.toFile(),
                         new KeyStore.PasswordProtection(saved));
                 token.getKeys(); // ověří heslo
-                Log.info("Heslo k " + source.shortLabel() + " vzato z klíčenky");
+                Log.info("Heslo načteno z klíčenky");
                 return token;
             } catch (Exception e) {
-                Log.warn("Heslo z klíčenky k " + source.shortLabel() + " nesouhlasí");
+                Log.warn("Heslo z klíčenky nesouhlasí");
                 problem = "Heslo uložené v klíčence už nesedí. Zadejte ho znovu.";
             } finally {
                 Arrays.fill(saved, '\0');
@@ -247,13 +247,13 @@ final class CertStore {
                         good[0] = password.clone();
                         return null;
                     } catch (Exception e) {
-                        Log.warn("Nelze otevřít " + source.shortLabel() + ": " + e.getMessage());
+                        Log.error("Soubor PKCS#12 nelze otevřít", e);
                         return "Heslo není správné.";
                     }
                 });
         try {
             if (outcome == null) {
-                Log.info("Zadání hesla k " + source.shortLabel() + " zrušeno");
+                Log.info("Zadání hesla zrušeno");
                 return null;
             }
             if (!outcome.accepted()) {
@@ -343,7 +343,7 @@ final class CertStore {
             }, 2, extra);
             token.getKeys();
             if (saved != null && asked[0]) {
-                Log.info("Heslo k " + source.shortLabel() + " vzato z klíčenky");
+                Log.info("Heslo načteno z klíčenky");
             }
             return token;
         } catch (Exception e) {
@@ -352,7 +352,7 @@ final class CertStore {
                 return nssFailed(source, lastError[0]); // chyba nesouvisí s heslem
             }
             if (saved != null) {
-                Log.warn("Heslo z klíčenky k " + source.shortLabel() + " nesouhlasí");
+                Log.warn("Heslo z klíčenky nesouhlasí");
             }
         } finally {
             if (saved != null) {
@@ -380,13 +380,13 @@ final class CertStore {
                         if (!loginAsked[0]) {
                             throw new Dialogs.Stop();
                         }
-                        Log.warn("Heslo k " + source.shortLabel() + " nesouhlasí");
+                        Log.warn("Heslo k úložišti NSS nesouhlasí");
                         return "Heslo není správné.";
                     }
                 });
         try {
             if (outcome == null) {
-                Log.info("Zadání hesla k " + source.shortLabel() + " zrušeno");
+                Log.info("Zadání hesla zrušeno");
                 return null;
             }
             if (!outcome.accepted()) {
@@ -406,7 +406,7 @@ final class CertStore {
     }
 
     private static SignatureTokenConnection nssFailed(Config.Source source, String error) {
-        Log.warn("Úložiště " + source.shortLabel() + " nelze použít: " + error);
+        Log.warn("Úložiště NSS nelze použít");
         Dialogs.error("Certifikáty z " + source.shortLabel() + " se nepodařilo načíst.\n\n" + error);
         return null;
     }
@@ -418,7 +418,7 @@ final class CertStore {
      */
     private static SignatureTokenConnection openPkcs11(Config.Source source) {
         if (!Files.isReadable(Path.of(source.path()))) {
-            Log.warn("Knihovna PKCS#11 není dostupná: " + source.path());
+            Log.warn("Knihovna PKCS#11 není dostupná");
             return null;
         }
         boolean[] pinAsked = {false};
@@ -437,7 +437,7 @@ final class CertStore {
                     return pin;
                 }, -1, index, null);
                 if (!token.getKeys().isEmpty()) {
-                    Log.info("Použit slot č. " + index + " modulu " + source.shortLabel());
+                    Log.info("Použit slot č. " + index);
                     return token;
                 }
                 token.close();
@@ -454,11 +454,11 @@ final class CertStore {
                     break; // další sloty nejsou
                 }
                 if (cancelled[0]) {
-                    Log.info("Zadání PINu k " + source.shortLabel() + " zrušeno");
+                    Log.info("Zadání PINu zrušeno");
                     return null;
                 }
                 lastError = root;
-                Log.warn("Slot č. " + index + " modulu " + source.shortLabel() + ": " + root);
+                Log.error("Slot PKCS#11 č. " + index + " nelze použít", e);
                 if (pinAsked[0]) {
                     break; // PIN byl zadán a nevyšel: dál nezkoušet
                 }

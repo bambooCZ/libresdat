@@ -405,7 +405,7 @@ final class Dialogs {
 
         static String message(Throwable cause) {
             return "Dialogy LibreSDAT nejde otevřít (SWT/GTK): " + cause
-                    + ". Podrobnosti v " + Log.stateDir().resolve("host.log");
+                    + ". Podrobnosti v " + Log.stateDir().resolve(Log.FILE_NAME);
         }
     }
 }

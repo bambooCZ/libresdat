@@ -95,7 +95,7 @@ final class CertInfo {
             case "QUALIFIED_ON_QSCD":
                 return isQscd(cert) ? "1" : "0";
             default:
-                Log.warn("Neznámá položka certifikátu: " + name);
+                Log.warn("Neznámá položka certifikátu: " + Log.identifier(name));
                 return "";
         }
     }
@@ -105,7 +105,7 @@ final class CertInfo {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-1").digest(cert.getEncoded());
             return java.util.HexFormat.of().withUpperCase().formatHex(digest);
         } catch (java.security.GeneralSecurityException e) {
-            Log.warn("Otisk certifikátu nelze spočítat: " + e.getMessage());
+            Log.error("Otisk certifikátu nelze spočítat", e);
             return "";
         }
     }
@@ -144,7 +144,7 @@ final class CertInfo {
                 }
             }
         } catch (InvalidNameException e) {
-            Log.warn("Nelze rozebrat DN: " + dn);
+            Log.warn("Nelze rozebrat identitu v certifikátu");
         }
         return "";
     }

@@ -5,6 +5,8 @@ import java.io.BufferedOutputStream;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
 
 /**
  * Vstupní bod nativního hostu. Spouští ho prohlížeč přes native messaging;
@@ -16,9 +18,9 @@ public final class Main {
     }
 
     public static void main(String[] args) {
-        // stdout patří výhradně protokolu; cokoli, co by vypsala knihovna, pošleme na stderr.
+        // stdout patří protokolu. Výpisy knihoven mohou obsahovat uživatelská data.
         BufferedOutputStream protocolOut = new BufferedOutputStream(new FileOutputStream(FileDescriptor.out));
-        System.setOut(System.err);
+        System.setOut(new PrintStream(OutputStream.nullOutputStream()));
 
         Log.info("LibreSDAT host " + Version.VERSION + " spuštěn, Java " + System.getProperty("java.version"));
         try {

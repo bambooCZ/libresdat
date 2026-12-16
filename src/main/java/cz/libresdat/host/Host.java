@@ -57,10 +57,10 @@ final class Host {
                         Log.info("Prohlížeč požádal o ukončení");
                         return;
                     }
-                    Log.info("Ignoruji direktivu: " + msg.path("content"));
+                    Log.info("Ignoruji direktivu " + describeIdentifier(msg.path("content")));
                     break;
                 default:
-                    Log.warn("Neznámý typ zprávy: " + type);
+                    Log.warn("Neznámý typ zprávy " + describeIdentifier(msg.path("type")));
             }
         }
     }
@@ -68,17 +68,22 @@ final class Host {
     private void handleCall(JsonNode msg) throws IOException {
         JsonNode id = msg.get("id");
         ObjectNode call;
+        ObjectNode function;
         try {
             byte[] json = Base64.getDecoder().decode(msg.path("content").asText());
-            call = (ObjectNode) channel.mapper().readTree(json);
+            if (!(channel.mapper().readTree(json) instanceof ObjectNode object)
+                    || !(object.path("function") instanceof ObjectNode operation)) {
+                Log.warn("Neplatná struktura zprávy typu call");
+                return;
+            }
+            call = object;
+            function = operation;
         } catch (RuntimeException | IOException e) {
             Log.error("Nečitelná zpráva typu call", e);
             return;
         }
-        ObjectNode function = (ObjectNode) call.path("function");
         String name = function.path("name").asText();
         JsonNode in = function.path("inParamsVal");
-        Log.info("→ " + name + describeParams(in));
 
         int code = 0;
         List<Object> out = new ArrayList<>();
@@ -87,23 +92,19 @@ final class Host {
         } catch (HostException e) {
             code = e.code();
             errorMessages.put(code, e.getMessage());
-            if (e.expected()) {
-                Log.info(name + ": " + e.getMessage());
-            } else if (e.getCause() != null) {
-                Log.error(name + " selhalo: " + e.getMessage(), e.getCause());
-            } else {
-                Log.warn(name + " selhalo: " + e.getMessage());
+            if (!e.expected() && e.getCause() != null) {
+                Log.error("Obsluha volání selhala", e.getCause());
             }
         } catch (RuntimeException e) {
             code = HostException.GENERAL;
             errorMessages.put(code, "Neočekávaná chyba: " + e);
-            Log.error(name + " selhalo neočekávanou chybou", e);
+            Log.error("Obsluha volání selhala neočekávanou chybou", e);
         } catch (Dialogs.Unavailable | LinkageError e) {
             // LinkageError: chybí swt.jar nebo jeho nativní knihovny, třída Dialogs se nenačetla.
             code = HostException.GENERAL;
             String message = e instanceof Dialogs.Unavailable ? e.getMessage() : Dialogs.Unavailable.message(e);
             errorMessages.put(code, message);
-            Log.error(name + " selhalo: " + message, e);
+            Log.error("Dialog LibreSDAT není dostupný", e);
         }
 
         function.put("returnVal", code);
@@ -115,8 +116,15 @@ final class Host {
                 outVals.add(String.valueOf(o));
             }
         }
-        Log.info("← " + name + " = " + code);
+        Log.info("Funkce " + describeIdentifier(function.path("name")) + " skončila s kódem " + code);
         sendResponse(id, call);
+    }
+
+    private static String describeIdentifier(JsonNode node) {
+        if (!node.isTextual()) {
+            return "(" + node.getNodeType() + ")";
+        }
+        return Log.identifier(node.textValue());
     }
 
     private void dispatch(String name, JsonNode in, List<Object> out) throws HostException {
@@ -231,21 +239,6 @@ final class Host {
             resp.put("content", b64.substring(i * CHUNK, Math.min(b64.length(), (i + 1) * CHUNK)));
             channel.write(resp);
         }
-    }
-
-    private static String describeParams(JsonNode in) {
-        if (!in.isArray() || in.size() == 0) {
-            return "()";
-        }
-        StringBuilder sb = new StringBuilder("(");
-        for (int i = 0; i < in.size(); i++) {
-            if (i > 0) {
-                sb.append(", ");
-            }
-            JsonNode p = in.get(i);
-            sb.append(p.isTextual() ? '"' + Log.abbreviate(p.asText()) + '"' : Log.abbreviate(String.valueOf(p)));
-        }
-        return sb.append(')').toString();
     }
 
     /** Úložiště dat nahraných stránkou (IcsxContentLoad*). Data se drží jen v paměti. */

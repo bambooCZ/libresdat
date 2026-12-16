@@ -127,7 +127,7 @@ final class NssProbe {
             } else {
                 r = Result.EMPTY;
             }
-            Log.info("Profil " + profiles.get(i) + ": " + (out.isEmpty() ? "bez odpovědi" : out));
+            Log.info("Výsledek kontroly profilu NSS: " + (out.startsWith("ERROR ") || out.isEmpty() ? "chyba" : r));
             results.add(r);
         }
         return results;

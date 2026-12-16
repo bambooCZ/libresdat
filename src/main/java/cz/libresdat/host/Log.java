@@ -1,23 +1,26 @@
 package cz.libresdat.host;
 
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * Jednoduchý log do souboru ~/.local/state/libresdat/host.log (a na stderr, který Firefox
- * zobrazí v konzoli prohlížeče). Nikdy nezapisuje hesla ani obsah podepisovaných dat.
+ * Lokální diagnostika. Texty zpráv smějí obsahovat jen provozní metadata.
  */
 final class Log {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
-    private static final Path FILE = stateDir().resolve("host.log");
+    private static final Pattern IDENTIFIER = Pattern.compile("^[A-Za-z][A-Za-z0-9_.-]{0,63}$");
+    static final String FILE_NAME = "diagnostics.log";
+    private static final Path FILE = stateDir().resolve(FILE_NAME);
 
     private Log() {
     }
@@ -38,22 +41,32 @@ final class Log {
         write("WARN ", msg);
     }
 
+    /** Nejvýš tolik rámců zásobníku na jednu výjimku v řetězci příčin. */
+    private static final int MAX_FRAMES = 15;
+
     static void error(String msg, Throwable t) {
-        StringWriter sw = new StringWriter();
-        t.printStackTrace(new PrintWriter(sw));
-        write("ERROR", msg + "\n" + sw);
+        // Zpráva výjimky (getMessage, toString) může obsahovat úryvek JSON, XML nebo
+        // certifikátu, proto se nezapisuje. Zásobník obsahuje jen místa v kódu.
+        StringBuilder sb = new StringBuilder(msg).append(" (").append(t.getClass().getSimpleName()).append(')');
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable e = t; e != null && seen.add(e); e = e.getCause()) {
+            if (e != t) {
+                sb.append("\n  caused by ").append(e.getClass().getSimpleName());
+            }
+            StackTraceElement[] frames = e.getStackTrace();
+            int shown = Math.min(frames.length, MAX_FRAMES);
+            for (int i = 0; i < shown; i++) {
+                sb.append("\n    at ").append(frames[i]);
+            }
+            if (frames.length > shown) {
+                sb.append("\n    … a dalších ").append(frames.length - shown);
+            }
+        }
+        write("ERROR", sb.toString());
     }
 
-    /** Zkrátí dlouhé hodnoty (např. base64 data) pro zápis do logu. */
-    static String abbreviate(String s) {
-        if (s == null) {
-            return "null";
-        }
-        // Hodnoty typu cookie („název=hodnota“) nezapisujeme vůbec.
-        if (s.matches("(?s)^[\\w.$-]+=.*")) {
-            return "…(" + s.length() + " znaků, skryto)";
-        }
-        return s.length() <= 60 ? s : s.substring(0, 30) + "…(" + s.length() + " znaků)";
+    static String identifier(String text) {
+        return IDENTIFIER.matcher(text).matches() ? text : "(text, " + text.length() + " znaků)";
     }
 
     private static synchronized void write(String level, String msg) {

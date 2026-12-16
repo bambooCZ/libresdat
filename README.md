@@ -70,7 +70,7 @@ Další zdroje (TPM, sdílené úložiště NSS, ruční nastavení) popisují
 
 - Podepisovat jde jen na stránkách SDAT. Jiné weby se k vašemu certifikátu nedostanou.
 - Heslo nebo PIN zadáváte vždy v okně LibreSDAT, nikdy přímo na webové stránce.
-- LibreSDAT nic nikam neposílá. Výkaz do ČNB odesílá stránka SDAT, stejně jako dřív.
+- LibreSDAT podepíše výkaz na vašem počítači. Odesíláte ho přímo v SDAT.
 - **Před virem nebo jiným škodlivým programem ve vašem počítači vás LibreSDAT neochrání.**
   Takový program může ukrást váš certifikát i heslo. Totéž platí i pro oficiální
   software I.CA.
@@ -80,13 +80,14 @@ Další zdroje (TPM, sdílené úložiště NSS, ruční nastavení) popisují
 - Volba **Uložit do klíčenky** je pohodlná, ale méně bezpečná: škodlivý program si pak
   heslo vezme sám a nemusí čekat, až ho napíšete. Pokud si nejste jistí, nezaškrtávejte ji.
 
-Podrobný rozbor je v [technických podrobnostech](https://github.com/bambooCZ/libresdat/blob/main/docs/podrobnosti.md#bezpečnost).
+Podrobný rozbor je v [technických podrobnostech](docs/podrobnosti.md#nakládání-s-daty).
 
 ## Když něco nefunguje
 
-LibreSDAT zapisuje průběh do `~/.local/state/libresdat/host.log` (hesla ani podepisovaná
-data ne). Při [hlášení problému](https://github.com/bambooCZ/libresdat/issues) přiložte
-jeho konec.
+Při [hlášení běžné chyby](https://github.com/bambooCZ/libresdat/issues) uveďte verzi
+Firefoxu a distribuce. LibreSDAT vytváří diagnostický soubor automaticky při spuštění.
+Přiložte relevantní řádky ze souboru `~/.local/state/libresdat/diagnostics.log`, tj. řádek se
+spuštěním LibreSDAT a řádky okolo chyby. Zranitelnosti hlaste [soukromě](SECURITY.md).
 
 Zatím neumí podpisy CAdES a PAdES, šifrování, časová razítka a jiné prohlížeče než Firefox.
 
@@ -99,11 +100,3 @@ secret-tool clear application libresdat                       # hesla v klíčen
 ```
 
 V `about:addons` pak odeberte rozšíření LibreSDAT.
-
-## Licence
-
-[GNU LGPL 2.1](LICENSE). Release obsahuje beze změny i [Eclipse SWT](https://eclipse.dev/eclipse/swt/)
-(EPL 2.0, adresář `.swt/`, licence v `about.html` uvnitř JARů). Licence všech přibalených
-knihoven jsou v [technických podrobnostech](https://github.com/bambooCZ/libresdat/blob/main/docs/podrobnosti.md#licence).
-
-LibreSDAT není produktem ČNB ani I.CA a nijak s nimi nesouvisí.

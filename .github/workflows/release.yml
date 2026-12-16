@@ -1,5 +1,7 @@
 # Každý merge do main, který mění rozšíření nebo host (viz paths), vyrobí release:
-# sestaví host, podepíše rozšíření na AMO (unlisted) a založí GitHub Release s .xpi a .jar.
+# sestaví host, podepíše rozšíření na AMO (unlisted) a založí GitHub Release s libresdat.zip.
+# Ručně jde release spustit přes Actions → Release → Run workflow (jen na main), třeba když
+# se změnily jen licence nebo tento workflow, které release samy nespouštějí.
 #
 # Verze: MAJOR.MINOR z extension/manifest.json + pořadové číslo běhu, např. 0.1.17.
 # AMO přijme každou verzi jen jednou a musí růst, proto ji neurčuje commit, ale běh.
@@ -11,6 +13,7 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     # Jen změny, které mění rozšíření nebo host. Samotné README, testovací stránka
@@ -21,7 +24,6 @@ on:
       - "pom.xml"
       - "packaging/**"
       - "install.sh"
-      - ".github/workflows/release.yml"
 
 permissions:
   contents: read
@@ -32,6 +34,8 @@ concurrency:
 
 jobs:
   release:
+    # Ruční spuštění jde vybrat i na jiné větvi; release jen z main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: amo
     permissions:
@@ -94,8 +98,10 @@ jobs:
           mkdir -p dist/libresdat/.swt
           cp target/swt/org.eclipse.swt.gtk.linux.*.jar dist/libresdat/.swt/
           cp "dist/libresdat-$VERSION.xpi" dist/libresdat/libresdat.xpi
-          cp install.sh README.md LICENSE dist/libresdat/
-          cp packaging/* dist/libresdat/packaging/
+          cp install.sh LICENSE dist/libresdat/
+          # Povinné soubory z licences/<id>/package/ (např. výrazná upozornění podle LGPL).
+          cp -R target/package/. dist/libresdat/
+          cp packaging/libresdat-host packaging/libresdat-tpm-import dist/libresdat/packaging/
           echo "$VERSION" > dist/libresdat/VERSION
           (cd dist && zip -r -X libresdat.zip libresdat)
           unzip -l dist/libresdat.zip

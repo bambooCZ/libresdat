@@ -94,7 +94,7 @@ final class Config {
             try (Reader r = Files.newBufferedReader(c.file, StandardCharsets.UTF_8)) {
                 c.props.load(r);
             } catch (IOException e) {
-                Log.error("Nelze načíst konfiguraci " + c.file, e);
+                Log.error("Nelze načíst konfiguraci", e);
             }
         }
         return c;
@@ -137,7 +137,7 @@ final class Config {
                     }
                 });
             } catch (IOException e) {
-                Log.warn("Nelze číst " + dir + ": " + e.getMessage());
+                Log.error("Nelze načíst složku modulů PKCS#11", e);
             }
         }
         return new ArrayList<>(byPath.values());
@@ -181,7 +181,7 @@ final class Config {
                     }
                 }
             } catch (IOException e) {
-                Log.warn("Nelze číst " + ini + ": " + e.getMessage());
+                Log.error("Nelze načíst seznam profilů NSS", e);
             }
         }
         // Sdílená uživatelská databáze NSS (Chrome/Chromium, nástroje NSS).
@@ -191,7 +191,7 @@ final class Config {
                 String real = shared.toRealPath().toString();
                 byPath.putIfAbsent(real, new Source(Type.NSS, real, "sdílené úložiště NSS"));
             } catch (IOException e) {
-                Log.warn("Nelze číst " + shared + ": " + e.getMessage());
+                Log.error("Nelze načíst sdílené úložiště NSS", e);
             }
         }
         return new ArrayList<>(byPath.values());
@@ -218,7 +218,7 @@ final class Config {
                 return null;
             }
         } catch (IOException e) {
-            Log.warn("Nelze číst " + moduleFile + ": " + e.getMessage());
+            Log.error("Nelze načíst konfiguraci modulu PKCS#11", e);
         }
         return null;
     }
@@ -250,7 +250,7 @@ final class Config {
                 props.store(w, "LibreSDAT");
             }
         } catch (IOException e) {
-            Log.error("Nelze uložit konfiguraci " + file, e);
+            Log.error("Nelze uložit konfiguraci", e);
         }
     }
 }
