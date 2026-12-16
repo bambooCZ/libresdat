@@ -11,14 +11,15 @@
 const SDAT_HOSTS = ["sdat.cnb.cz", "sdatt.cnb.cz"];
 
 /*
- * Chrome vychází od verze 153 (8. 9. 2026) zhruba každé 2 týdny. Přestávky přes svátky
- * odhad posouvají dopředu (asi o verzi a půl za rok), proto se počítá od 152. Při vydání
- * LibreSDAT jednou za rok výchozí bod posunout.
+ * Chrome vychází od verze 153 (8. 9. 2026) zhruba každé 2 týdny. Odhad je záměrně
+ * asi o 2 verze pozadu: to je u uživatelů běžné, verze napřed by byla podezřelá.
+ * Přestávky přes svátky ho posouvají dopředu asi o verzi a půl za rok, proto jednou
+ * za rok při vydání LibreSDAT výchozí bod posunout.
  */
 function sdatChromeMajor(now = Date.now()) {
   const START = Date.UTC(2026, 8, 8);
   const TWO_WEEKS = 14 * 24 * 3600 * 1000;
-  return 152 + Math.max(0, Math.floor((now - START) / TWO_WEEKS));
+  return 150 + Math.max(0, Math.floor((now - START) / TWO_WEEKS));
 }
 
 function sdatUserAgent() {

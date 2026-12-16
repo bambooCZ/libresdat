@@ -11,10 +11,10 @@ const file = path.join(__dirname, "..", "..", "extension", "sdat_ua.js");
 vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: file });
 const major = (iso) => vm.runInContext(`sdatChromeMajor(Date.parse("${iso}"))`, context);
 
-test("verze odpovídá stabilnímu Chromu nejvýš o jednu", () => {
-  assert.equal(major("2026-12-16T12:00:00Z"), 159, "den auditu: stabilní 159");
-  assert.equal(major("2027-01-19T12:00:00Z"), 161, "po Vánocích: stabilní 161");
-  assert.equal(major("2026-01-01T00:00:00Z"), 152, "nikdy pod 152");
+test("verze je asi o 2 pozadu za stabilním Chromem, ne napřed", () => {
+  assert.equal(major("2026-12-16T12:00:00Z"), 157, "den auditu: stabilní 159");
+  assert.equal(major("2027-01-19T12:00:00Z"), 159, "po Vánocích: stabilní 161");
+  assert.equal(major("2026-01-01T00:00:00Z"), 150, "nikdy pod 150");
 });
 
 test("User-Agent Chromu na Windows s odhadnutou verzí", () => {
