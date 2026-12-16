@@ -1,6 +1,9 @@
 "use strict";
 // Okénko u tlačítka v liště: zapnutí a vypnutí podpory SDAT. Změnu v storage.local
-// provede background (settings.js); okénko jen počká, až se projeví, a obnoví stránku.
+// provede background (settings.js); okénko jen počká, až se projeví.
+//
+// Na kartě SDAT pak přejde na úvodní stránku SDAT, ne obnoví aktuální: změna identifikace
+// prohlížeče během přihlášení SDAT relaci zruší a obnovení by skončilo chybou 403.
 const $ = (id) => document.getElementById(id);
 let sdatTab = null;
 
@@ -26,7 +29,7 @@ async function setEnabled(value) {
   for (const b of document.querySelectorAll("button")) b.disabled = true;
   await browser.storage.local.set({ [ENABLED_KEY]: value });
   await applied(value);
-  if (sdatTab) await browser.tabs.reload(sdatTab.id);
+  if (sdatTab) await browser.tabs.update(sdatTab.id, { url: sdatStartPage(sdatTab.url) });
   window.close();
 }
 
@@ -35,8 +38,8 @@ async function setEnabled(value) {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (tab && typeof tab.url === "string" && SDAT_HOSTS.includes(new URL(tab.url).hostname)) {
     sdatTab = tab;
-    $("enable").textContent = "Zapnout a obnovit stránku";
-    $("disable").textContent = "Vypnout a obnovit stránku";
+    $("enable").textContent = "Zapnout a přejít na přihlášení";
+    $("disable").textContent = "Vypnout a přejít na úvod SDAT";
   }
   show(await readEnabled(browser));
 })();
