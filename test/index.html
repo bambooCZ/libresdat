@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>LibreSDAT – test podpisu</title>
-<!-- Originální knihovna I.CA, stejná jako v SDAT; nestahujeme ji do repozitáře. -->
-<script src="https://ca.ica.cz/pub/ICAPKIService/ICAClientSign/demo/ICAPKIService.js" charset="UTF-8"></script>
-<script src="https://ca.ica.cz/pub/ICAPKIService/ICAClientSign/demo/ICAClientSign.js" charset="UTF-8"></script>
+<!-- Žádné skripty ani jiné zdroje z internetu: stránka posílá jen zprávy rozšíření
+     a ty jdou do místního hostu. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'">
 <style>
   body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
   h1 { font-size: 1.4rem; }
@@ -19,8 +19,10 @@
 <body>
 <h1>LibreSDAT – test podpisu</h1>
 <p>Projde stejnou cestou jako SDAT: připojení rozšíření, inicializace hostu, načtení
-certifikátů, výběr podepisujícího a <code>IcsxXadesSignDetached</code> (XAdES, detached).
-Nic se nikam neodesílá.</p>
+certifikátů, výběr podepisujícího, podpis <code>IcsxXadesSignDetached</code> (XAdES,
+detached) a jeho ověření. Zprávy posílá vlastní malý klient protokolu, ne knihovna I.CA.
+Stránka nic nenačítá z internetu a nic neodesílá: data jdou jen do místního hostu.
+Používejte umělá data a zkušební certifikát.</p>
 
 <p><button id="init">1. Připojit a inicializovat</button>
    <button id="load" disabled>2. Načíst certifikáty</button></p>
@@ -44,58 +46,104 @@ const log = (text, cls) => {
 };
 const b64 = (text) => btoa(unescape(encodeURIComponent(text)));
 const unb64 = (data) => decodeURIComponent(escape(atob(data)));
-const fail = (what) => (e) => log(what + " selhalo: " + (e && (e.message || e.msg) || JSON.stringify(e)), "err");
 
 window.addEventListener("error", (e) => log("Chyba JS: " + e.message, "err"));
-window.addEventListener("unhandledrejection", (e) => log("Chyba JS: " + (e.reason && e.reason.message || e.reason), "err"));
+window.addEventListener("unhandledrejection", (e) => log("Chyba: " + (e.reason && e.reason.message || e.reason), "err"));
 
-ICAPKIService.loggingLevel = 2;
-// Knihovna volá tento callback při každé změně stavu a bez něj spadne.
-const STATES = ["nečinný", "inicializace", "rozšíření OK", "host OK", "knihovna načtena", "připraveno"];
-ICAPKIService.m_stateChangedCallback = (s) => log("Stav: " + (STATES[s] || s));
-ICAPKIService.setHostExceptionCallbacks(
-  (num, msg) => log("Chyba hostu " + num + ": " + msg, "err"),
-  (fn, ex) => log("Výjimka " + fn + ": " + (ex && ex.message), "err"));
-ICAPKIService.setExceptionCallbacks(
-  (num, msg) => log("Chyba knihovny " + num + ": " + msg, "err"),
-  (fn, ex) => log("Výjimka " + fn + ": " + (ex && ex.message), "err"));
-ICAPKIService.m_curBrowser = ICAPKIService.m_browserEnum.FIREFOX;
-ICAPKIService.m_usedTech = ICAPKIService.m_techEnum.extension;
+/*
+ * Minimální klient protokolu ICAPKIService, jak ho rozšíření LibreSDAT zpřístupní stránce
+ * (window.csConnectExtension, window.csPostMessage):
+ *   volání    {type: "call", id, content: base64(JSON {library, function: {name, inParamsVal}})}
+ *   odpověď   {type: "response", id, length, number, content} – base64 JSON po částech,
+ *             function.returnVal (0 = OK) a function.outParamsVal
+ *   chyba     {type: "error", number, content: base64 text} – od rozšíření (např. bez hostu)
+ */
+let nextId = 1;
+let onConnected = null;
+const pending = new Map();
+
+class HostError extends Error {
+  constructor(code, text) {
+    super("chyba " + code + (text ? ": " + text : ""));
+    this.code = code;
+  }
+}
+
+function receive(m) {
+  const msg = m || window.contentMessage;
+  if (!msg) return;
+  if (msg.type === "directive" && msg.content === "connectExtension") {
+    if (onConnected) onConnected();
+    return;
+  }
+  if (msg.type === "error") {
+    log("Chyba rozšíření " + msg.number + ": " + unb64(msg.content), "err");
+    return;
+  }
+  if (msg.type !== "response") return;
+  const waiting = pending.get(msg.id);
+  if (!waiting) return;
+  waiting.parts[msg.number - 1] = msg.content;
+  if (waiting.parts.filter((p) => p !== undefined).length < msg.length) return;
+  pending.delete(msg.id);
+  const fn = JSON.parse(unb64(waiting.parts.join(""))).function;
+  if (fn.returnVal === 0) {
+    waiting.resolve(fn.outParamsVal || []);
+  } else {
+    // Text chyby je pevný podle kódu (IcsxGetErrorMessage).
+    call("IcsxGetErrorMessage", fn.returnVal, 0)
+      .then(([text]) => waiting.reject(new HostError(fn.returnVal, text)))
+      .catch(() => waiting.reject(new HostError(fn.returnVal)));
+  }
+}
+
+function call(name, ...params) {
+  const id = nextId++;
+  const content = b64(JSON.stringify({ library: "ICAClientSign", function: { name, inParamsVal: params } }));
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject, parts: [] });
+    window.csPostMessage({ type: "call", id, content });
+  });
+}
+
+const fail = (what) => (e) => log(what + " selhalo: " + (e && e.message || e), "err");
 
 $("init").onclick = () => {
   if (typeof window.csConnectExtension !== "function") {
-    log("Rozšíření LibreSDAT na stránce není (chybí window.csConnectExtension).", "err");
+    log("Rozšíření LibreSDAT na stránce není (chybí window.csConnectExtension). "
+      + "Je načtené vývojové rozšíření a zapnutá podpora SDAT?", "err");
     return;
   }
-  ICAPKIService.SetObjectState(1);
   log("Připojuji rozšíření…");
-  const ok = ICAPKIService.ConnectExtension(async () => {
+  onConnected = async () => {
     log("Rozšíření připojeno", "ok");
     try {
-      await ICAClientSign.InitializeHostAsync();
+      await call("InitHost");
       log("InitHost OK", "ok");
-      await ICAClientSign.InitializeAsync();
+      const [libraryDir] = await call("LoadLibrary", "ICAClientSign", "", null, 260, "", "IcsxFreeBuffer");
+      await call("IcsxInitializeLibrary", libraryDir, libraryDir + "log.txt");
       log("Knihovna inicializována", "ok");
-      log("Verze: " + await ICAClientSign.getAboutAsync());
+      log("Verze: " + (await call("IcsxGetAbout"))[0]);
       $("load").disabled = false;
     } catch (e) { fail("Inicializace")(e); }
-  });
-  if (!ok) log("ConnectExtension vrátilo false", "err");
+  };
+  window.csConnectExtension("libresdat-test", receive, () => log("Rozšíření odpojeno", "err"),
+    { type: "directive", content: "connectExtension" });
 };
 
 $("load").onclick = async () => {
   // Během načítání (a dialogů hostu) nepustit druhé kliknutí, jinak by se seznam naplnil dvakrát.
   $("load").disabled = true;
   try {
-    const flags = ICAClientSign.CERTLOAD_SIGNING_FLAG;
-    const count = await ICAClientSign.certificateLoadUserKeyStoreAsync(0, flags);
+    const SIGNING = 1;
+    const [count] = await call("IcsxCertificateLoadUserKeyStore", 0, null, SIGNING);
     log("Nalezeno certifikátů: " + count, count > 0 ? "ok" : "err");
     const options = [];
     for (let i = 0; i < count; i++) {
-      const [, pem] = await ICAClientSign.certificateEnumerateStoreAsync(i);
-      const cn = await ICAClientSign.certificateGetValueAsync(pem, ICAClientSign.CERTVAL_CN);
-      const issuer = await ICAClientSign.certificateGetValueAsync(pem, ICAClientSign.CERTVAL_ISSUER_DN);
-      const until = await ICAClientSign.certificateGetValueAsync(pem, ICAClientSign.CERTVAL_NOTAFTER);
+      const [pem] = await call("IcsxCertificateEnumerateStore", i);
+      const [cn] = await call("IcsxCertificateGetValue", pem, 3);       // CN
+      const [issuer] = await call("IcsxCertificateGetValue", pem, 5);   // ISSUER_DN
+      const [until] = await call("IcsxCertificateGetValue", pem, 9);    // NOTAFTER
       options.push(new Option(cn + " — platný do " + until + " — " + issuer, pem));
     }
     $("certs").replaceChildren(...options);
@@ -106,19 +154,20 @@ $("load").onclick = async () => {
 
 $("sign").onclick = async () => {
   try {
-    await ICAClientSign.signerSetCertificateAsync($("certs").value);
+    await call("IcsxSignerSetCertificate", $("certs").value);
     log("Podepisující certifikát nastaven", "ok");
     const data = $("data").value;
     const uri = $("uri").value;
-    const signature = await ICAClientSign.signXmlAsync(b64(data), uri, ICAClientSign.PROFILE_XAdES_BES);
+    const [signature] = await call("IcsxXadesSignDetached", b64(data), uri, 0);
     let xml;
     try { xml = unb64(signature); } catch (e) { xml = null; }
-    if (xml && xml.trimStart().startsWith("<")) {
-      log("Podpis vytvořen (" + xml.length + " znaků XML, vráceno jako base64)", "ok");
-    } else {
+    if (!xml || !xml.trimStart().startsWith("<")) {
       log("Host vrátil něco, co není base64 XML: " + String(signature).slice(0, 120), "err");
       return;
     }
+    log("Podpis vytvořen (" + xml.length + " znaků XML, vráceno jako base64)", "ok");
+    await call("IcsxXadesVerifyHashDetached", b64(data), signature);
+    log("Podpis ověřen proti datům", "ok");
     const link = (el, content, name) => {
       el.href = URL.createObjectURL(new Blob([content], { type: "application/xml" }));
       el.download = name; el.hidden = false;

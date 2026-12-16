@@ -1,11 +1,11 @@
 # LibreSDAT
 
 Podepisování vstupních zpráv (výkazů) pro **SDAT ČNB** ve **Firefoxu na Linuxu**, bez
-komponent I.CA a bez Windows.
+instalace nativní aplikace a rozšíření I.CA a bez Windows.
 
 *English: signs reports for SDAT, the Czech National Bank's reporting portal, in Firefox on
-Linux. It replaces the Windows/macOS-only I.CA browser components with an open
-implementation of the same protocol.*
+Linux. It replaces the I.CA browser extension and native application (Windows and macOS
+only) with an open implementation of the same protocol.*
 
 ![Výběr certifikátu: soubor .p12, čipová karta a certifikáty Firefoxu](docs/screenshots/vyber-certifikatu.png)
 ![Dialog s heslem: chybné heslo a zaškrtávátko Uložit do klíčenky](docs/screenshots/heslo.png)
@@ -22,6 +22,28 @@ implementation of the same protocol.*
 > prošel celý postup až po zpracování zprávy, v produkčním SDAT zatím vyzkoušený není:
 > nechte si proto záložní cestu k odevzdání. Za výkazy odpovídáte vy. S problémy
 > se neobracejte na ČNB ani I.CA, ale [založte issue](https://github.com/bambooCZ/libresdat/issues).
+
+## Data a soukromí
+
+- **Ve vašem počítači zůstává:** certifikáty a klíče, hesla a PINy (zadávají se do okna
+  LibreSDAT, ne do stránky), seznam přidaných souborů `.p12` a diagnostický log
+  (jen provozní údaje, žádné výkazy ani hesla).
+- **Stránka SDAT (a tím ČNB) dostane:** certifikát, který vyberete, a údaje z něj (jméno,
+  sériové číslo, platnost…), hotový podpis, verzi LibreSDAT a údaj „Linux“. Data výkazu
+  má stránka SDAT sama; LibreSDAT je jen podepíše ve vašem počítači.
+- **Firefox při instalaci ukáže**, jaká data doplněk zpracovává: obsah stránky SDAT
+  (vstupní zprávu k podpisu), osobní údaje z certifikátu a finanční údaje (data výkazu).
+  Doplněk je předává jen místní aplikaci LibreSDAT a zpět stránce SDAT, nikam jinam.
+- **Správce projektu žádná data nedostává.** LibreSDAT neposílá telemetrii ani hlášení
+  chyb. Dostane jen to, co mu sami pošlete.
+
+**Když nám něco pošlete** (issue, hlášení zranitelnosti, e-mail): údaje z hlášení
+zpracovává autor projektu (viz `LICENSE`) jen kvůli vyřešení nahlášeného problému, na
+základě oprávněného zájmu na údržbě projektu (čl. 6 odst. 1 písm. f GDPR). Issues
+a jejich komentáře jsou **veřejné** a ukládá je GitHub, dokud je někdo nesmaže;
+neveřejná hlášení uchováváme po dobu řešení a rok poté. Přístup k údajům, opravu nebo
+výmaz si můžete vyžádat na lib&#114;&#101;&#115;&#100;a&#116;&#64;&#109;rv&#105;k&#46;r&#111;&#99;&#107;&#115;. **Do hlášení nevkládejte** skutečné výkazy ani
+vstupní zprávy, klíče, soubory `.p12`, hesla, PINy ani nezkontrolované výpisy.
 
 ## Instalace
 
@@ -101,7 +123,8 @@ Podrobný rozbor je v [technických podrobnostech](docs/podrobnosti.md#nakládá
 ## Když něco nefunguje
 
 Při [hlášení běžné chyby](https://github.com/bambooCZ/libresdat/issues) uveďte verzi
-Firefoxu a distribuce. LibreSDAT vytváří diagnostický soubor automaticky při spuštění.
+Firefoxu a distribuce. **Issues jsou veřejné:** nevkládejte do nich skutečné výkazy,
+klíče, hesla, PINy ani nezkontrolované výpisy. LibreSDAT vytváří diagnostický soubor automaticky při spuštění.
 Přiložte relevantní řádky ze souboru `~/.local/state/libresdat/diagnostics.log`, tj. řádek se
 spuštěním LibreSDAT a řádky okolo chyby. Zranitelnosti hlaste [soukromě](SECURITY.md).
 

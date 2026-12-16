@@ -171,10 +171,13 @@ pkcs11.1=/opt/vyrobce/lib/libkarta.so
 test/serve.sh          # spustí http://127.0.0.1:8765/ (jwebserver z JDK)
 ```
 
-Stránka načte originální knihovnu I.CA z webu I.CA a projde stejnou cestou jako SDAT:
-připojení rozšíření, inicializaci, výběr certifikátu a podpis `IcsxXadesSignDetached`.
-Data i podpis pak jde stáhnout a ověřit. Nic se nikam neodesílá. Rozhraní k podepisování
-zpřístupní jen [vývojové rozšíření](#sestavení-ze-zdrojů), a to jen na portu 8765.
+Stránka projde stejnou cestou jako SDAT: připojení rozšíření, inicializaci, výběr
+certifikátu, podpis `IcsxXadesSignDetached` a jeho ověření. Zprávy protokolu posílá
+vlastní malý klient v `test/index.html`, ne knihovna I.CA, a z internetu nic nenačítá
+(hlídá to i Content-Security-Policy stránky). Data jdou jen do místního hostu; podpis
+a data pak jde stáhnout. Rozhraní k podepisování zpřístupní jen
+[vývojové rozšíření](#sestavení-ze-zdrojů), a to jen na portu 8765. Používejte umělá
+data a zkušební certifikát.
 
 ## Bezpečnost
 
@@ -194,9 +197,16 @@ zpřístupní jen [vývojové rozšíření](#sestavení-ze-zdrojů), a to jen n
   je Zrušit, souhlas platí pro jeden podpis a nepamatuje se. Host neověřuje, co data
   znamenají; to může jen uživatel porovnáním s podklady.
 - `IcsxFinalizeLibrary`, konec spojení a 10 minut nečinnosti zavřou karty a soubory
-  a zapomenou výběr, data stránky i texty chyb.
+  a zapomenou výběr a data stránky.
 - Hesla a podepisovaná data se nezapisují do logu.
 - Rozšíření z release je podepsané Mozillou a Firefox jeho podpis ověřuje.
+
+**Co stránka od LibreSDAT dostane:** certifikát, který uživatel vybral (PEM), a údaje
+z něj, na které se zeptá (jméno, DN subjektu a vydavatele, sériové číslo, platnost,
+otisk SHA-1, příznaky kvalifikace podle QCStatements); hotový podpis (XAdES v base64)
+a výsledek jeho ověření; verzi rozšíření a hostu, „Linux“ jako operační systém a u chyb
+číselný kód s pevným textem. Nic dalšího z počítače: žádné cesty, jména souborů, texty
+výjimek, jiné certifikáty ani hesla.
 
 **Co host o certifikátu ověřuje a co ne:**
 
@@ -225,7 +235,10 @@ může všechno, co můžete vy:
 - přečíst soubor `.p12` nebo úložiště NSS a heslo z klíčenky. Klíčenka je po přihlášení
   odemčená pro všechny programy pod vaším účtem;
 - zachytit stisky kláves v dialozích hostu. V X11 to umí kterýkoli program, na Waylandu
-  program ve skupině `input` (čte klávesnici přímo z `/dev/input`).
+  program ve skupině `input` (čte klávesnici přímo z `/dev/input`);
+- spustit host přímo, bez prohlížeče, a vydávat se za rozšíření. Původ stránky host
+  kontroluje jen proti tomu, co mu rozšíření sdělí. Potvrzení podpisu v dialogu hostu se
+  ukáže i tehdy.
 
 U klíče v souboru (`.p12`, NSS) tak kompromitace účtu znamená kompromitaci klíče.
 Klíč na čipové kartě nikdo nevytáhne, útočník by mohl nanejvýš podepisovat, dokud je
@@ -298,8 +311,8 @@ a LibreSDAT nepředává data správci projektu.
 Heslo či PIN se zadává v místním dialogu, mimo prohlížeč. V nastavení LibreSDAT
 se uchovávají cesty k přidaným souborům s certifikáty. Na výslovnou volbu uživatele
 se heslo k souboru nebo NSS uloží do systémové klíčenky. PIN se do klíčenky neukládá.
-Lokální testovací stránka načítá testovací skripty ze serveru I.CA. Pro testování
-používejte umělá data a testovací certifikát.
+Místní testovací stránka nic nenačítá z internetu; pro testování používejte umělá data
+a zkušební certifikát.
 
 ## Ladění
 
