@@ -1,0 +1,12 @@
+{
+  "name": "libresdat",
+  "private": true,
+  "description": "Nástroje pro sestavení a kontrolu rozšíření LibreSDAT (jen vývoj, nedistribuuje se).",
+  "license": "0BSD",
+  "scripts": {
+    "lint": "web-ext lint --source-dir extension"
+  },
+  "devDependencies": {
+    "web-ext": "10.10.0"
+  }
+}

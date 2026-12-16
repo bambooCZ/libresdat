@@ -74,9 +74,24 @@ mvn package        # vytvoří target/libresdat-host.jar, SWT zkopíruje do targ
 Rozšíření ze zdrojů se načítá jako dočasný doplněk: `about:debugging` → *Tento Firefox*
 → *Načíst dočasný doplněk…* → `extension/manifest.json`. Firefox ho po restartu odebere.
 
-Release se sestavuje automaticky (`.github/workflows/release.yml`) po každém merge
-do `main`, který mění rozšíření nebo host; rozšíření přitom podepíše Mozilla. Verze SWT
-je jen v `pom.xml` (`swt.version`); release přibalí SWT z `target/swt/` jako `.swt/`.
+### Testy a kontroly
+
+```sh
+mvn verify         # testy hostu a sestavení
+npm ci --ignore-scripts && npm run lint    # kontrola rozšíření (web-ext, Node 24)
+```
+
+Testy si zkušební klíče a certifikáty vytvářejí samy. Běží s domovem a adresáři XDG
+v `target/test-home`, takže nečtou skutečnou konfiguraci, certifikáty ani profily
+Firefoxu a nepíšou do skutečného logu. Totéž spouští CI (`.github/workflows/ci.yml`)
+u každého pull requestu do `main`.
+
+### Release
+
+Release se spouští ručně (*Actions → Release → Run workflow*, jen z `main`, jen
+maintainer nebo admin), `.github/workflows/release.yml`. Rozšíření přitom podepíše
+Mozilla. Verze SWT je jen v `pom.xml` (`swt.version`); release přibalí SWT
+z `target/swt/` jako `.swt/`.
 
 ## Certifikáty
 
