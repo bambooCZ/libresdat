@@ -47,7 +47,7 @@ vstupní zprávy, klíče, soubory `.p12`, hesla, PINy ani nezkontrolované výp
 
 ## Instalace
 
-Potřebujete **Javu 21** nebo novější, **Firefox 140** nebo novější a `unzip`.
+Potřebujete **Javu 21** nebo novější, **Firefox 140** nebo novější a `unzip` (k rozbalení zipu).
 Pro ukládání hesel do klíčenky ještě `secret-tool`:
 
 - Arch: `sudo pacman -S jre-openjdk unzip libsecret`

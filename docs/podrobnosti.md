@@ -56,8 +56,14 @@ Manifest verze 0.1.8 a starších (`libresdat.json`) smaže, takže staré rozš
 k novému hostu nepřipojí. Rozšíření a host musí být ze stejného vydání, jinak rozšíření
 podpis odmítne a požádá o novou instalaci obou částí.
 Knihovna SWT je v zipu ve skrytém adresáři `.swt/` pro x86_64 a aarch64 (arm64);
-`install.sh` nainstaluje tu, která odpovídá architektuře Javy. Rozbalený adresář jde
-po instalaci smazat. Verze je v souboru `VERSION`, starší verze jsou
+`install.sh` nainstaluje tu, která odpovídá architektuře Javy. Nativní knihovny SWT si host
+rozbalí sám při prvním dialogu do `~/.local/share/libresdat/swt-lib/`. Rozbalený adresář jde
+po instalaci smazat.
+
+`install.sh` potřebuje jen POSIX `sh`, coreutils, `sed` a Javu 21 nebo novější (starší Javu
+odmítne se srozumitelnou hláškou). Instaluje nejdřív do dočasného adresáře vedle cílového
+a stávající instalaci nahradí až po úspěchu; když selže nebo se přeruší, stávající instalace
+zůstane. Adresář instalace je přístupný jen vlastníkovi (0700). Respektuje `XDG_DATA_HOME`. Verze je v souboru `VERSION`, starší verze jsou
 v [seznamu release](https://github.com/bambooCZ/libresdat/releases).
 
 Firefox ze snapu (Ubuntu) spouští host přes xdg-desktop-portal, odtud dotaz *Allow*.
@@ -96,6 +102,11 @@ kontroluje CI (`tools/check-xpi.sh`).
 ```sh
 mvn verify         # testy hostu a sestavení
 npm ci --ignore-scripts && npm run lint    # kontrola rozšíření (web-ext, Node 26)
+
+# install.sh v čistých kontejnerech (Docker), jen s Javou 21 JRE
+tools/package.sh 0.0.0 - target/dist
+tools/install-test-docker.sh archlinux:base
+tools/install-test-docker.sh debian:stable-slim
 ```
 
 Testy si zkušební klíče a certifikáty vytvářejí samy. Běží s domovem a adresáři XDG
