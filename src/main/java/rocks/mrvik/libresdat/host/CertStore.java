@@ -70,6 +70,11 @@ final class CertStore {
     /** Co vidí stránka: nejvýš jeden, uživatelem vybraný certifikát. */
     private List<Entry> current = List.of();
     private Entry signer;
+    /**
+     * Poslední IcsxSignerSetCertificate selhalo: dokud stránka nenastaví platný certifikát
+     * nebo znovu nenačte úložiště, nepodepisuje se ani dříve nastaveným certifikátem.
+     */
+    private boolean signerRejected;
 
     CertStore(Prompts prompts) {
         this.prompts = prompts;
@@ -102,9 +107,11 @@ final class CertStore {
     int selectFrom(SignatureTokenConnection token, int flags, Set<BigInteger> serials) throws HostException {
         current = List.of();
         signer = null;
+        signerRejected = false;
         checkFlags(flags);
         List<Entry> found = new ArrayList<>();
-        for (DSSPrivateKeyEntry key : token.getKeys()) {
+        List<DSSPrivateKeyEntry> keys = token.getKeys();
+        for (DSSPrivateKeyEntry key : keys) {
             X509Certificate cert = key.getCertificate().getCertificate();
             if (accept(cert, flags, serials)) {
                 found.add(new Entry(token, key, cert, CertInfo.toPem(cert)));
@@ -123,7 +130,9 @@ final class CertStore {
         if (found.isEmpty()) {
             return 0;
         }
-        if (kept == null && found.size() == 1) {
+        // Bez dotazu jen jediná identita celého zdroje: tu uživatel vybral volbou zdroje.
+        // Zúží-li výběr na jednu filtr stránky, rozhoduje uživatel, ne stránka.
+        if (kept == null && found.size() == 1 && keys.size() == 1) {
             kept = found.get(0);
         }
         if (kept == null) {
@@ -152,6 +161,7 @@ final class CertStore {
         identity = null;
         current = List.of();
         signer = null;
+        signerRejected = false;
     }
 
     /** Zeptá se, odkud certifikát vzít, a zdroj otevře. Opakuje, dokud se otevření nepovede nebo uživatel nezruší. */
@@ -236,10 +246,14 @@ final class CertStore {
     }
 
     void selectSigner(String pem) throws HostException {
+        // Při chybě nepokračovat s dříve nastaveným certifikátem.
+        signer = null;
+        signerRejected = true;
         X509Certificate wanted = CertInfo.parsePem(pem);
         for (Entry e : current) {
             if (e.cert().equals(wanted)) {
                 signer = e;
+                signerRejected = false;
                 Log.info("Vybrán podepisující certifikát");
                 return;
             }
@@ -253,6 +267,9 @@ final class CertStore {
     }
 
     Entry signer() throws HostException {
+        if (signerRejected) {
+            throw new HostException(HostException.NO_CERTIFICATE, "Podepisující certifikát se nepodařilo nastavit");
+        }
         if (signer != null) {
             return signer;
         }

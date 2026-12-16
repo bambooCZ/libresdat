@@ -191,7 +191,9 @@ data a zkušební certifikát.
 - Rozšíření nemá oprávnění ke cookies a nic neodesílá mimo počítač. Data jdou jen
   do lokálního hostu, zprávu do SDAT odesílá stránka.
 - Certifikát se vybírá a heslo nebo PIN zadává v dialogu hostu, ne na stránce. Stránka
-  dostane jen certifikát, který uživatel vybral.
+  dostane jen certifikát, který uživatel vybral. Bez dotazu jen tehdy, když má zdroj jedinou
+  identitu; zúží-li výběr na jeden certifikát filtr stránky, host se zeptá. Po neúspěšném
+  nastavení podepisujícího certifikátu se nepodepisuje ani dříve nastaveným.
 - Každý podpis potvrzuje uživatel v dialogu hostu: původ stránky, prostředí (TEST nebo
   PRODUKCE), subjekt, vydavatel a otisk certifikátu, název dokumentu ze stránky, velikost
   a SHA-256 dat. *Uložit přesná data…* uloží přesně bajty, které se podepíší. Výchozí volba
