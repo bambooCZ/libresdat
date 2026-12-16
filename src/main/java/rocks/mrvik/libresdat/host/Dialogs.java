@@ -1,4 +1,4 @@
-package cz.libresdat.host;
+package rocks.mrvik.libresdat.host;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.SWTError;

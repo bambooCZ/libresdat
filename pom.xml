@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>cz.libresdat</groupId>
+    <groupId>rocks.mrvik.libresdat</groupId>
     <artifactId>libresdat-host</artifactId>
     <version>0.1.0</version>
     <packaging>jar</packaging>
@@ -177,7 +177,7 @@
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>cz.libresdat.host.Main</mainClass>
+                                    <mainClass>rocks.mrvik.libresdat.host.Main</mainClass>
                                     <!-- DSS má v META-INF/versions/9 třídy pro Javu 9+ (např. inicializace PKCS#11). -->
                                     <manifestEntries>
                                         <Multi-Release>true</Multi-Release>

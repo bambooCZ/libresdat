@@ -1,4 +1,4 @@
-package cz.libresdat.host;
+package rocks.mrvik.libresdat.host;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;

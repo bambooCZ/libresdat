@@ -20,4 +20,4 @@ export GTK_USE_PORTAL="${GTK_USE_PORTAL:-1}"
 # Dialogy (SWT): install.sh dá do swt.jar verzi pro architekturu Javy a nativní knihovny
 # rozbalí do swt-lib/, jinak by si je SWT rozbalovalo do ~/.swt.
 exec "$JAVA" --enable-native-access=ALL-UNNAMED -Dswt.library.path="$DIR/swt-lib" \
-    -cp "$DIR/libresdat-host.jar:$DIR/swt.jar" cz.libresdat.host.Main "$@"
+    -cp "$DIR/libresdat-host.jar:$DIR/swt.jar" rocks.mrvik.libresdat.host.Main "$@"

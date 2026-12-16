@@ -1,4 +1,4 @@
-package cz.libresdat.host;
+package rocks.mrvik.libresdat.host;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
