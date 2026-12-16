@@ -91,7 +91,8 @@
         <finalName>libresdat-host</finalName>
         <plugins>
             <!-- Testy běží s domovem a XDG adresáři v target/test-home: nečtou skutečnou
-                 konfiguraci, certifikáty ani profily Firefoxu a nepíšou do skutečného logu. -->
+                 konfiguraci, certifikáty ani profily Firefoxu, nepíšou do skutečného logu
+                 a nemají displej. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -105,6 +106,10 @@
                         <XDG_CONFIG_HOME>${project.build.directory}/test-home/.config</XDG_CONFIG_HOME>
                         <XDG_DATA_HOME>${project.build.directory}/test-home/.local/share</XDG_DATA_HOME>
                         <XDG_STATE_HOME>${project.build.directory}/test-home/.local/state</XDG_STATE_HOME>
+                        <!-- Žádný test nesmí otevřít skutečné okno: SWT/GTK se k displeji nepřipojí
+                             a dialog skončí chybou (Dialogs.Unavailable), místo aby čekal na uživatele. -->
+                        <DISPLAY>:libresdat-test-no-display</DISPLAY>
+                        <WAYLAND_DISPLAY>libresdat-test-no-display</WAYLAND_DISPLAY>
                     </environmentVariables>
                 </configuration>
             </plugin>
