@@ -2,10 +2,13 @@
   "manifest_version": 3,
   "name": "LibreSDAT",
   "version": "0.1.0",
-  "description": "Podepisování vstupních zpráv SDAT ČNB ve Firefoxu na Linuxu, bez komponent I.CA.",
+  "description": "Podpis vstupních zpráv SDAT ČNB ve Firefoxu na Linuxu. Po zapnutí se na SDAT hlásí jako Chrome (SDAT jiné prohlížeče odmítá).",
   "permissions": [
     "nativeMessaging",
-    "declarativeNetRequest"
+    "declarativeNetRequest",
+    "scripting",
+    "storage",
+    "notifications"
   ],
   "host_permissions": [
     "https://sdat.cnb.cz/*",
@@ -16,33 +19,29 @@
       "config.js",
       "sdat_ua.js",
       "policy.js",
+      "settings.js",
       "background.js"
     ]
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://sdat.cnb.cz/*",
-        "https://sdatt.cnb.cz/*"
-      ],
-      "js": [
-        "config.js",
-        "sdat_ua.js",
-        "policy.js",
-        "content_script.js"
-      ],
-      "run_at": "document_start"
-    }
-  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "libresdat@mrvik.rocks",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [
-          "none"
+          "websiteContent",
+          "personallyIdentifyingInfo",
+          "financialAndPaymentInfo"
         ]
       }
     }
+  },
+  "options_ui": {
+    "page": "welcome.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "LibreSDAT",
+    "default_popup": "popup.html"
   }
 }

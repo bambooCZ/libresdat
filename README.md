@@ -43,7 +43,15 @@ Pak:
    ```
 
 3. Ve Firefoxu otevřete `about:addons` → ⚙ → *Instalovat doplněk ze souboru…*
-   a vyberte `libresdat.xpi` z rozbaleného adresáře.
+   a vyberte `libresdat.xpi` z rozbaleného adresáře. Firefox při instalaci vypíše, jaká
+   data doplněk zpracovává (obsah stránky SDAT, údaje z certifikátu a data výkazu);
+   nikam mimo váš počítač a SDAT je neposílá.
+4. Otevře se stránka LibreSDAT. Přečtěte si, co se změní, a klikněte na **Zapnout**.
+   Do té doby se Firefox na SDAT chová jako obvykle a podepisovat nejde. Zapínejte
+   (i vypínejte), když nejste v SDAT přihlášení, jinak může dojít k odhlášení. Vypnout (a znovu
+   zapnout) to jde kdykoli tlačítkem LibreSDAT v liště. Když je LibreSDAT vypnutý,
+   upozorní na to při otevření SDAT okénkem u tlačítka (ve starším Firefoxu
+   oznámením) a červeným odznakem „!“.
 
 V Ubuntu se Firefox při prvním otevření SDAT zeptá *Allow Firefox to start WebExtension
 backend?*. Potvrďte *Allow*.

@@ -15,12 +15,12 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -R "$ROOT/extension/." "$OUT/"
 cp "$ROOT/tools/dev-config.js" "$OUT/config.js"
-# Firefox v match patternu neumí port; port hlídá SIGNING_ORIGINS v dev-config.js.
+# Content script registruje settings.js podle SIGNING_ORIGINS z dev-config.js;
+# Firefox v match patternu neumí port, ten hlídá content script i background.
 jq '
   .name = "LibreSDAT (vývoj)"
   | .browser_specific_settings.gecko.id = "libresdat-dev@mrvik.rocks"
   | .host_permissions += ["http://localhost/*", "http://127.0.0.1/*"]
-  | .content_scripts[0].matches += ["http://localhost/*", "http://127.0.0.1/*"]
 ' "$ROOT/extension/manifest.json" > "$OUT/manifest.json"
 
 echo "Vývojové rozšíření: $OUT/manifest.json"
