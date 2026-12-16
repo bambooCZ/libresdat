@@ -51,6 +51,35 @@ browser.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// --- tlačítko v liště ---
+// Kliknutí otevře stránku se zapnutím. Na kartách SDAT při vypnuté podpoře odznak „!“,
+// aby bylo vidět, proč podpis nejde. Do stránky SDAT se před zapnutím nic nevkládá.
+
+const SDAT_TAB_PATTERNS = SDAT_HOSTS.map((host) => "https://" + host + "/*");
+
+browser.action.onClicked.addListener(() => browser.runtime.openOptionsPage());
+browser.action.setBadgeBackgroundColor({ color: "#cf222e" }).catch(() => { /* nepodstatné */ });
+
+function markTab(tabId) {
+  const badge = sdatBadge(enabled);
+  browser.action.setBadgeText({ tabId, text: badge.text }).catch(() => { /* karta zavřená */ });
+  browser.action.setTitle({ tabId, title: badge.title }).catch(() => { /* karta zavřená */ });
+}
+
+function markSdatTabs() {
+  browser.tabs.query({ url: SDAT_TAB_PATTERNS })
+    .then((tabs) => tabs.forEach((tab) => markTab(tab.id)))
+    .catch((e) => console.error("LibreSDAT: odznak na kartách SDAT", e));
+}
+
+// Odznak podle karty platí do další navigace; po načtení stránky SDAT se nastaví znovu.
+browser.tabs.onUpdated.addListener((tabId) => { stateReady.then(() => markTab(tabId)); },
+  { urls: SDAT_TAB_PATTERNS, properties: ["status"] });
+stateReady.then(markSdatTabs);
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && ENABLED_KEY in changes) markSdatTabs();
+});
+
 browser.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
     browser.tabs.create({ url: browser.runtime.getURL("welcome.html") });

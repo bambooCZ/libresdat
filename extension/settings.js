@@ -74,3 +74,10 @@ async function applyEnabled(api, enabled, origins, userAgent, hosts) {
     await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [UA_RULE_ID] });
   }
 }
+
+/** Odznak tlačítka v liště na kartě SDAT: při vypnuté podpoře upozornění, jinak nic. */
+function sdatBadge(enabled) {
+  return enabled
+    ? { text: "", title: "LibreSDAT: podpora SDAT je zapnutá" }
+    : { text: "!", title: "LibreSDAT je vypnutý – klikněte pro zapnutí" };
+}

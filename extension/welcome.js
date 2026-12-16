@@ -5,7 +5,9 @@ const state = document.getElementById("state");
 const toggle = document.getElementById("toggle");
 
 function show(enabled) {
-  state.textContent = enabled ? "Podpora SDAT je zapnutá." : "Podpora SDAT je vypnutá.";
+  state.textContent = enabled
+    ? "Podpora SDAT je zapnutá."
+    : "Podpora SDAT je vypnutá. Dokud ji nezapnete, LibreSDAT nic nedělá a v SDAT podepisovat nejde.";
   state.className = "state " + (enabled ? "on" : "off");
   toggle.textContent = enabled ? "Vypnout" : "Zapnout";
   toggle.disabled = false;

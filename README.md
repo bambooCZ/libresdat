@@ -47,8 +47,9 @@ Pak:
    data doplněk zpracovává (obsah stránky SDAT, údaje z certifikátu a data výkazu);
    nikam mimo váš počítač a SDAT je neposílá.
 4. Otevře se stránka LibreSDAT. Přečtěte si, co se změní, a klikněte na **Zapnout**.
-   Do té doby se Firefox na SDAT chová jako obvykle a podepisovat nejde. Vypnout to jde
-   kdykoli v `about:addons` → LibreSDAT → Předvolby.
+   Do té doby se Firefox na SDAT chová jako obvykle a podepisovat nejde. Vypnout (a znovu
+   zapnout) to jde kdykoli tlačítkem LibreSDAT v liště. Když je LibreSDAT vypnutý,
+   ukazuje na stránkách SDAT červený odznak „!“.
 
 V Ubuntu se Firefox při prvním otevření SDAT zeptá *Allow Firefox to start WebExtension
 backend?*. Potvrďte *Allow*.

@@ -12,7 +12,7 @@ function load(configFile = "extension/config.js") {
   for (const file of [configFile, "extension/sdat_ua.js", "extension/settings.js"]) {
     vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
   }
-  return vm.runInContext(`({ readEnabled, applyEnabled, signingMatches, ENABLED_KEY,
+  return vm.runInContext(`({ readEnabled, applyEnabled, signingMatches, sdatBadge, ENABLED_KEY,
     origins: SIGNING_ORIGINS, hosts: SDAT_HOSTS, ua: sdatUserAgent() })`, context);
 }
 const s = load();
@@ -87,4 +87,10 @@ test("vývojové sestavení: match pattern bez portu, port hlídá SIGNING_ORIGI
   const dev = load("tools/dev-config.js");
   assert.deepEqual([...dev.signingMatches(dev.origins)],
     ["https://sdat.cnb.cz/*", "https://sdatt.cnb.cz/*", "http://localhost/*", "http://127.0.0.1/*"]);
+});
+
+test("odznak na kartě SDAT upozorní jen na vypnutou podporu", () => {
+  assert.equal(s.sdatBadge(false).text, "!");
+  assert.match(s.sdatBadge(false).title, /vypnutý/);
+  assert.equal(s.sdatBadge(true).text, "");
 });

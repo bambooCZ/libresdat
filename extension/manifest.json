@@ -38,5 +38,8 @@
   "options_ui": {
     "page": "welcome.html",
     "open_in_tab": true
+  },
+  "action": {
+    "default_title": "LibreSDAT"
   }
 }
