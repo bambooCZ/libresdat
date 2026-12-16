@@ -72,8 +72,8 @@ Pak:
    Do té doby se Firefox na SDAT chová jako obvykle a podepisovat nejde. Zapínejte
    (i vypínejte), když nejste v SDAT přihlášení, jinak může dojít k odhlášení. Vypnout (a znovu
    zapnout) to jde kdykoli tlačítkem LibreSDAT v liště. Když je LibreSDAT vypnutý,
-   upozorní na to při otevření SDAT okénkem u tlačítka (ve starším Firefoxu
-   oznámením) a červeným odznakem „!“.
+   upozorní na to při otevření SDAT okénkem u tlačítka (kde to Firefox
+   nedovolí, oznámením) a červeným odznakem „!“.
 
 V Ubuntu se Firefox při prvním otevření SDAT zeptá *Allow Firefox to start WebExtension
 backend?*. Potvrďte *Allow*.
@@ -91,6 +91,10 @@ z nich. Stránka uvidí jen ten vybraný. Sám najde:
 - **certifikáty importované ve Firefoxu nebo Thunderbirdu**,
 - **soubory `.p12` / `.pfx`**: přidáte je tlačítkem *Přidat soubor…* a LibreSDAT si je
   zapamatuje. Tlačítko *Odebrat soubor* je ze seznamu zase odebere, soubor na disku zůstane.
+
+Podepisovat jde klíči RSA a EC. Jestli výkaz vyžaduje kvalifikovaný podpis, pečeť nebo
+certifikát registrovaný v SDAT, si ověřte sami: LibreSDAT tato pravidla nezná a podepíše
+certifikátem, který vyberete.
 
 Heslo k souboru nebo k certifikátům Firefoxu jde uložit do klíčenky zaškrtnutím
 *Uložit do klíčenky*. PIN ke kartě se neukládá nikdy.

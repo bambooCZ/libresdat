@@ -115,12 +115,17 @@ oprávněními:
 2. **Podpis** (environment `amo` se schválením, jediný krok s tajemstvími AMO): podepíše
    na AMO přesně prověřené nepodepsané XPI.
 3. **Vydání** (bez tajemství AMO): `tools/compare-xpi.sh` ověří, že se podepsané XPI od
-   prověřeného liší jen podpisem Mozilly; pak ZIP, kontrola licencí, `SHA256SUMS`,
+   prověřeného liší jen podpisem Mozilly; pak ZIP, kontrola licencí, SBOM, `SHA256SUMS`,
    atestace původu a GitHub Release. Ve výchozím stavu (volba *draft*) jako neveřejný
    koncept, který se po kontrole zveřejní na GitHubu (*Publish release*).
 
 Verze SWT je jen v `pom.xml` (`swt.version`); release přibalí SWT z `target/swt/` jako
 `.swt/`.
+
+**SBOM.** Ke každému vydání je přiložený `libresdat-sbom.json` (CycloneDX): seznam všech
+knihoven, které vydání šíří, včetně těch uvnitř `libresdat-host.jar` a SWT, s verzemi,
+otisky a licencemi. Vzniká při sestavení (`cyclonedx-maven-plugin`, `target/libresdat-sbom.json`);
+podle něj se dá zjistit, zda se vydání týká chyba v některé knihovně.
 
 **Ověření staženého ZIPu:**
 
@@ -140,6 +145,23 @@ gh attestation verify libresdat.zip --repo bambooCZ/libresdat   # ZIP vznikl v t
 | **TPM** | Přes [tpm2-pkcs11](https://github.com/tpm2-software/tpm2-pkcs11), viz níže. |
 
 Profily a úložiště bez platné identity se v nabídce nezobrazují.
+
+**Podporované klíče a certifikáty.** Klíče RSA a EC (ECDSA), podpis SHA-256 ve formátu
+XAdES-BES s odděleným podpisem, jak ho SDAT žádá. Jiné typy klíčů host nenabídne.
+Certifikát musí být v okamžiku podpisu časově platný a jeho použití klíče musí dovolovat
+podpis (`digitalSignature` nebo `nonRepudiation`), jinak host podpis odmítne. Co host
+o certifikátu dál ověřuje a co ne, popisuje oddíl [Bezpečnost](#bezpečnost).
+
+**Podporované prostředí.** Linux na x86_64 nebo aarch64, Firefox 140 nebo novější, Java 21
+nebo novější, GTK 3 (dialogy hostu), p11-kit pro karty a tokeny a volitelně `secret-tool`
+pro klíčenku. Vyzkoušeno na Arch Linuxu ve Firefoxu 152, 162 a 140 ESR. Windows ani macOS
+podporované nejsou, tam je k dispozici řešení I.CA.
+
+**Pravidla výkazu jsou věcí vykazující osoby.** Zda konkrétní výkaz vyžaduje kvalifikovaný
+podpis, elektronickou pečeť nebo certifikát registrovaný v SDAT, určuje metodika výkazu
+a nastavení účtu v SDAT. LibreSDAT tato pravidla nezná a neověřuje: podepíše certifikátem,
+který vyberete. Ověřit, že vybraný certifikát pravidlům odpovídá, musí vykazující osoba;
+podpis po odeslání ověřuje SDAT.
 
 **Hesla v klíčence.** Ukládají se přes `secret-tool` z libsecret (GNOME Keyring, KWallet,
 KeePassXC), jen pro `.p12` a NSS, a jen heslo, které zdroj skutečně otevřelo. Když heslo
@@ -286,8 +308,8 @@ přihlášení v SDAT mění identifikaci prohlížeče uprostřed relace a SDAT
 odmítne chybou 403 a relaci zruší. Okénko u tlačítka proto po přepnutí kartu SDAT
 obnoví dvakrát; uživatel se pak přihlásí znovu. Tlačítko LibreSDAT v liště
 otevře okénko se zapnutím a vypnutím. Na kartách SDAT při vypnuté podpoře ukazuje odznak
-„!“ a jednou za spuštění prohlížeče okénko otevře samo (Firefox 149 a novější); ve starším
-Firefoxu místo něj systémové oznámení. Toto zapnutí je oddělené
+„!“ a jednou za spuštění prohlížeče okénko otevře samo; kde to Firefox nedovolí
+(okno bez fokusu), místo něj systémové oznámení. Toto zapnutí je oddělené
 od souhlasu s daty (Firefox ho vyžaduje při instalaci) i od potvrzení každého podpisu
 (dialog hostu).
 

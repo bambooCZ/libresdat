@@ -53,7 +53,7 @@ browser.storage.onChanged.addListener((changes, area) => {
 
 // --- tlačítko v liště ---
 // Kliknutí otevře okénko (popup.html) se zapnutím a vypnutím. Na kartách SDAT při vypnuté
-// podpoře odznak „!“ a jednou za spuštění prohlížeče okénko samo (Firefox 149+), jinak
+// podpoře odznak „!“ a jednou za spuštění prohlížeče okénko samo, jinak
 // systémové oznámení. Do stránky SDAT se před zapnutím nic nevkládá.
 
 const SDAT_TAB_PATTERNS = SDAT_HOSTS.map((host) => "https://" + host + "/*");
@@ -74,7 +74,7 @@ function markSdatTabs() {
 
 // Upozornění při otevření SDAT s vypnutou podporou, jednou za spuštění prohlížeče
 // (storage.session přežije uspání backgroundu, ne restart): okénko u tlačítka, a kde ho
-// Firefox neotevře sám (před verzí 149, okno bez fokusu), systémové oznámení.
+// Firefox neotevře sám (okno bez fokusu), systémové oznámení.
 const NOTICE_ID = "libresdat-disabled";
 const NOTICE_SHOWN_KEY = "disabledNoticeShown";
 
