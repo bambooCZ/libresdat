@@ -16,7 +16,7 @@ function show(enabled) {
 async function applied(enabled) {
   for (let i = 0; i < 40; i++) {
     const scripts = await browser.scripting.getRegisteredContentScripts({ ids: [CONTENT_SCRIPT_ID] });
-    const rules = await browser.declarativeNetRequest.getSessionRules();
+    const rules = await browser.declarativeNetRequest.getDynamicRules();
     const done = enabled
       ? scripts.length === 1 && rules.some((r) => r.id === UA_RULE_ID)
       : scripts.length === 0 && !rules.some((r) => r.id === UA_RULE_ID);

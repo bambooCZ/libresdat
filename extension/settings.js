@@ -50,7 +50,14 @@ async function readEnabled(api) {
   return stored[ENABLED_KEY] === true;
 }
 
-/** Uvede content script a pravidlo pro hlavičky do stavu podle enabled. */
+/**
+ * Uvede content script a pravidlo pro hlavičky do stavu podle enabled.
+ *
+ * Pravidlo je dynamické, ne vázané na relaci: Firefox ho uloží a uplatní hned od startu.
+ * Pravidlo relace se po restartu obnovovalo až z backgroundu a obnovená karta SDAT
+ * mezitím poslala první požadavky s User-Agentem Firefoxu (P2-10), což SDAT může
+ * vyhodnotit jako jiný prohlížeč a relaci zrušit.
+ */
 async function applyEnabled(api, enabled, origins, userAgent, hosts) {
   const registered = await api.scripting.getRegisteredContentScripts({ ids: [CONTENT_SCRIPT_ID] });
   if (enabled) {
@@ -63,7 +70,7 @@ async function applyEnabled(api, enabled, origins, userAgent, hosts) {
         persistAcrossSessions: true,
       }]);
     }
-    await api.declarativeNetRequest.updateSessionRules({
+    await api.declarativeNetRequest.updateDynamicRules({
       removeRuleIds: [UA_RULE_ID],
       addRules: [userAgentRule(userAgent, hosts)],
     });
@@ -71,8 +78,10 @@ async function applyEnabled(api, enabled, origins, userAgent, hosts) {
     if (registered.length > 0) {
       await api.scripting.unregisterContentScripts({ ids: [CONTENT_SCRIPT_ID] });
     }
-    await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [UA_RULE_ID] });
+    await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [UA_RULE_ID] });
   }
+  // Pravidlo relace používala 0.1.11 a starší; po aktualizaci bez restartu by zůstalo.
+  await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [UA_RULE_ID] });
 }
 
 /** Odznak tlačítka v liště na kartě SDAT: při vypnuté podpoře upozornění, jinak nic. */
