@@ -251,8 +251,9 @@ pak rozšíření zaregistruje content script pro SDAT a pravidlo pro hlavičku 
 *Vypnout* obojí odebere a ukončí otevřená spojení se stránkami. Zapnutí či vypnutí během
 přihlášení v SDAT mění identifikaci prohlížeče uprostřed relace a může vést k odhlášení
 (chyba 403); stránka proto doporučuje přepínat mimo přihlášení. Tlačítko LibreSDAT v liště
-otevře tutéž stránku; na kartách SDAT při vypnuté podpoře ukazuje odznak „!“ a jednou za
-spuštění prohlížeče systémové oznámení, jehož kliknutí stránku otevře. Toto zapnutí je oddělené
+otevře okénko se zapnutím a vypnutím. Na kartách SDAT při vypnuté podpoře ukazuje odznak
+„!“ a jednou za spuštění prohlížeče okénko otevře samo (Firefox 149 a novější); ve starším
+Firefoxu místo něj systémové oznámení. Toto zapnutí je oddělené
 od souhlasu s daty (Firefox ho vyžaduje při instalaci) i od potvrzení každého podpisu
 (dialog hostu).
 

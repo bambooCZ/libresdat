@@ -52,12 +52,12 @@ browser.storage.onChanged.addListener((changes, area) => {
 });
 
 // --- tlačítko v liště ---
-// Kliknutí otevře stránku se zapnutím. Na kartách SDAT při vypnuté podpoře odznak „!“,
-// aby bylo vidět, proč podpis nejde. Do stránky SDAT se před zapnutím nic nevkládá.
+// Kliknutí otevře okénko (popup.html) se zapnutím a vypnutím. Na kartách SDAT při vypnuté
+// podpoře odznak „!“ a jednou za spuštění prohlížeče okénko samo (Firefox 149+), jinak
+// systémové oznámení. Do stránky SDAT se před zapnutím nic nevkládá.
 
 const SDAT_TAB_PATTERNS = SDAT_HOSTS.map((host) => "https://" + host + "/*");
 
-browser.action.onClicked.addListener(() => browser.runtime.openOptionsPage());
 browser.action.setBadgeBackgroundColor({ color: "#cf222e" }).catch(() => { /* nepodstatné */ });
 
 function markTab(tabId) {
@@ -72,15 +72,22 @@ function markSdatTabs() {
     .catch((e) => console.error("LibreSDAT: odznak na kartách SDAT", e));
 }
 
-// Systémové oznámení při otevření SDAT s vypnutou podporou, jednou za spuštění prohlížeče
-// (storage.session přežije uspání backgroundu, ne restart). Kliknutí otevře zapnutí.
+// Upozornění při otevření SDAT s vypnutou podporou, jednou za spuštění prohlížeče
+// (storage.session přežije uspání backgroundu, ne restart): okénko u tlačítka, a kde ho
+// Firefox neotevře sám (před verzí 149, okno bez fokusu), systémové oznámení.
 const NOTICE_ID = "libresdat-disabled";
 const NOTICE_SHOWN_KEY = "disabledNoticeShown";
 
-async function noticeDisabledOnce() {
+async function noticeDisabledOnce(tab) {
   const shown = await browser.storage.session.get(NOTICE_SHOWN_KEY);
   if (shown[NOTICE_SHOWN_KEY]) return;
   await browser.storage.session.set({ [NOTICE_SHOWN_KEY]: true });
+  try {
+    await browser.action.openPopup({ windowId: tab.windowId });
+    return;
+  } catch (e) {
+    // Okénko nejde otevřít bez kliknutí: náhradou oznámení.
+  }
   const notice = disabledNotice();
   await browser.notifications.create(NOTICE_ID, { type: "basic", title: notice.title, message: notice.message });
 }
@@ -92,11 +99,11 @@ browser.notifications.onClicked.addListener((id) => {
 });
 
 // Odznak podle karty platí do další navigace; po načtení stránky SDAT se nastaví znovu.
-browser.tabs.onUpdated.addListener((tabId, change) => {
+browser.tabs.onUpdated.addListener((tabId, change, tab) => {
   stateReady.then(() => {
     markTab(tabId);
-    if (!enabled && change.status === "complete") {
-      noticeDisabledOnce().catch((e) => console.error("LibreSDAT: oznámení", e));
+    if (!enabled && change.status === "complete" && tab.active) {
+      noticeDisabledOnce(tab).catch((e) => console.error("LibreSDAT: oznámení", e));
     }
   });
 }, { urls: SDAT_TAB_PATTERNS, properties: ["status"] });

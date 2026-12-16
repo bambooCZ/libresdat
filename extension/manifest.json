@@ -41,6 +41,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "LibreSDAT"
+    "default_title": "LibreSDAT",
+    "default_popup": "popup.html"
   }
 }

@@ -14,7 +14,7 @@ unzip -q "$XPI" -d "$WORK"
 fail=0
 problem() { echo "XPI: $*" >&2; fail=1; }
 
-expected="background.js config.js content_script.js manifest.json policy.js sdat_ua.js settings.js welcome.html welcome.js"
+expected="background.js config.js content_script.js manifest.json policy.js popup.html popup.js sdat_ua.js settings.js welcome.html welcome.js"
 actual=$(cd "$WORK" && find . -type f ! -path './META-INF/*' | sed 's#^\./##' | sort | tr '\n' ' ' | sed 's/ $//')
 [ "$actual" = "$expected" ] || problem "neočekávané soubory: $actual"
 
