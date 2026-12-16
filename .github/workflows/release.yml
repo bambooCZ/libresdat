@@ -1,7 +1,7 @@
-# Každý merge do main, který mění rozšíření nebo host (viz paths), vyrobí release:
-# sestaví host, podepíše rozšíření na AMO (unlisted) a založí GitHub Release s libresdat.zip.
-# Ručně jde release spustit přes Actions → Release → Run workflow (jen na main), třeba když
-# se změnily jen licence nebo tento workflow, které release samy nespouštějí.
+# Release se spouští jen ručně: Actions → Release → Run workflow, větev main.
+# Sestaví host, podepíše rozšíření na AMO (unlisted) a založí GitHub Release s libresdat.zip.
+# Merge do main release nevyrábí. Spustit ho smí jen maintainer nebo admin repozitáře
+# (kontroluje job "opravneni"); z jiné větve než main se nespustí.
 #
 # Verze: MAJOR.MINOR z extension/manifest.json + pořadové číslo běhu, např. 0.1.17.
 # AMO přijme každou verzi jen jednou a musí růst, proto ji neurčuje commit, ale běh.
@@ -14,16 +14,6 @@ name: Release
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    # Jen změny, které mění rozšíření nebo host. Samotné README, testovací stránka
-    # a podobně release nevyrábějí.
-    paths:
-      - "extension/**"
-      - "src/**"
-      - "pom.xml"
-      - "packaging/**"
-      - "install.sh"
 
 permissions:
   contents: read
@@ -33,8 +23,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  # Kdo release spouští. Běží bez environmentu "amo", takže při odmítnutí se k tajemstvím
+  # AMO vůbec nedojde. triggering_actor je i ten, kdo běh spouští znovu (Re-run).
+  opravneni:
     # Ruční spuštění jde vybrat i na jiné větvi; release jen z main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Endpoint s rolí spolupracovníka vyžaduje push přístup tokenu. Job nic nestahuje
+    # ani nespouští kód z repozitáře, jen jedno volání API.
+    permissions:
+      contents: write
+    steps:
+      - name: Role spouštějícího
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .role_name)
+          case "$role" in
+            maintain|admin) echo "Release spouští $ACTOR (role $role)" ;;
+            *)
+              echo "::error::Release smí spustit jen maintainer nebo admin, $ACTOR má roli '${role}'."
+              exit 1
+              ;;
+          esac
+
+  release:
+    needs: opravneni
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: amo
