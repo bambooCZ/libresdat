@@ -47,7 +47,9 @@ Pak:
    data doplněk zpracovává (obsah stránky SDAT, údaje z certifikátu a data výkazu);
    nikam mimo váš počítač a SDAT je neposílá.
 4. Otevře se stránka LibreSDAT. Přečtěte si, co se změní, a klikněte na **Zapnout**.
-   Do té doby se Firefox na SDAT chová jako obvykle a podepisovat nejde. Vypnout (a znovu
+   Do té doby se Firefox na SDAT chová jako obvykle a podepisovat nejde. Zapínejte
+   (i vypínejte), když nejste v SDAT přihlášení: změna identifikace prohlížeče uprostřed
+   přihlášení vede v SDAT k odhlášení s chybou 403, pak se stačí přihlásit znovu. Vypnout (a znovu
    zapnout) to jde kdykoli tlačítkem LibreSDAT v liště. Když je LibreSDAT vypnutý,
    ukazuje na stránkách SDAT červený odznak „!“.
 

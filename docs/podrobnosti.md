@@ -247,7 +247,9 @@ s ním mohl nanejvýš podepisovat přímo na tomto počítači.
 `navigator.*` a stránky nedostanou podpisové rozhraní. Při instalaci se otevře stránka
 `welcome.html`, která vysvětlí změnu identifikace prohlížeče a nabídne *Zapnout*. Teprve
 pak rozšíření zaregistruje content script pro SDAT a pravidlo pro hlavičku `User-Agent`.
-*Vypnout* obojí odebere a ukončí otevřená spojení se stránkami. Tlačítko LibreSDAT v liště
+*Vypnout* obojí odebere a ukončí otevřená spojení se stránkami. SDAT váže přihlášení
+na identifikaci prohlížeče, takže zapnutí či vypnutí během přihlášení skončí v SDAT
+chybou 403 a novým přihlášením; stránka na to upozorňuje. Tlačítko LibreSDAT v liště
 otevře tutéž stránku; na kartách SDAT při vypnuté podpoře ukazuje odznak „!“. Toto zapnutí je oddělené
 od souhlasu s daty (Firefox ho vyžaduje při instalaci) i od potvrzení každého podpisu
 (dialog hostu).

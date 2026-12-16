@@ -12,6 +12,7 @@
   button { font: inherit; padding: .45rem 1.1rem; }
   ul { padding-left: 1.3rem; } li { margin: .25rem 0; }
   .note { color: #57606a; font-size: .92rem; }
+  .warn { border-left: 4px solid #cf222e; padding: .2rem .8rem; }
 </style>
 </head>
 <body>
@@ -29,6 +30,10 @@ SDAT výslovně zapnout.</p>
     Každý podpis pak ještě potvrdíte v okně LibreSDAT mimo prohlížeč.</li>
 </ul>
 <p class="note">LibreSDAT je nezávislý projekt, ČNB ani I.CA ho neschválily ani nepodporují.</p>
+
+<p class="warn"><strong>Zapínejte a vypínejte, když nejste v SDAT přihlášení.</strong> SDAT váže
+přihlášení na identifikaci prohlížeče. Když se změní uprostřed přihlášení, SDAT ho zruší
+a ukáže chybu 403. Pak stačí se přihlásit znovu.</p>
 
 <p id="state" class="state">…</p>
 <p><button id="toggle" type="button" disabled>…</button></p>
