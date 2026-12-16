@@ -83,6 +83,22 @@ mkdir -p "$DEST/swt-lib"
 unzip -q -j -o "$SWT" 'libswt-*.so' -d "$DEST/swt-lib"
 install -m 755 "$SRC/packaging/libresdat-host" "$DEST/libresdat-host"
 
+# Licence a výrazná upozornění vedle hostu, aby zůstaly i po smazání rozbaleného adresáře.
+# Z release jsou v kořeni ZIPu, při sestavení ze zdrojů v repozitáři a v target/package.
+rm -rf "$DEST/licence"
+mkdir -p "$DEST/licence"
+install -m 644 "$SRC/LICENSE" "$DEST/licence/LICENSE"
+if [ -f "$SRC/LICENCE.md" ]; then
+    install -m 644 "$SRC/LICENCE.md" "$DEST/licence/LICENCE.md"
+else
+    install -m 644 "$SRC/packaging/LICENCE.md" "$DEST/licence/LICENCE.md"
+fi
+for notice in "$SRC"/VYRAZNE_UPOZORNENI_*.html "$SRC"/target/package/VYRAZNE_UPOZORNENI_*.html; do
+    if [ -f "$notice" ]; then
+        install -m 644 "$notice" "$DEST/licence/"
+    fi
+done
+
 # Manifest pro Firefox. Jméno hostu a ID rozšíření musí tvořit dvojici, kterou host
 # přijímá (Client.java): vydání, nebo vývojové sestavení.
 manifest() { # <jméno hostu> <ID rozšíření>
@@ -102,6 +118,7 @@ EOF
 rm -f "$MANIFEST_DIR/libresdat.json"
 
 echo "Host nainstalován do $DEST"
+echo "Licence a výrazná upozornění: $DEST/licence/ (přehled v LICENCE.md)"
 manifest rocks.mrvik.libresdat libresdat@mrvik.rocks
 if [ -n "$DEV" ]; then
     manifest rocks.mrvik.libresdat.dev libresdat-dev@mrvik.rocks

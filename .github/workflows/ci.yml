@@ -38,6 +38,15 @@ jobs:
       - name: Sestavení a testy
         run: mvn -B verify
 
+      # Licence (P1-14): původní JARy → tary v licences/ → výsledný JAR a ZIP, pak
+      # negativní testy, že kontrola chybějící nebo změněné soubory opravdu odhalí.
+      - name: Kontrola licencí
+        run: |
+          tools/licence-check.sh
+          tools/package.sh 0.0.0 - target/dist
+          tools/licence-check.sh target/dist/libresdat.zip
+          tools/licence-check-test.sh target/dist/libresdat.zip
+
   extension:
     name: Rozšíření
     runs-on: ubuntu-latest

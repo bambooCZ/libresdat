@@ -161,8 +161,8 @@
                                 <argument>${project.basedir}/licences/collect.sh</argument>
                                 <argument>${project.build.directory}/dependencies.txt</argument>
                                 <argument>${project.build.outputDirectory}/META-INF/third-party</argument>
-                                <!-- Archiv „Source code" tagu, který vytváří release.yml (v<verze>). -->
-                                <argument>https://github.com/bambooCZ/libresdat/archive/refs/tags/v${project.version}.tar.gz</argument>
+                                <!-- Základ adresy archivu zdrojů; revizi (commit) doplní collect.sh. -->
+                                <argument>https://github.com/bambooCZ/libresdat/archive/</argument>
                                 <!-- Co patří přímo do kořene distribučního ZIPu (release.yml). -->
                                 <argument>${project.build.directory}/package</argument>
                             </arguments>
