@@ -16,11 +16,19 @@
 # Klíč k AMO je v environmentu "amo" (Settings → Environments), secrets
 # AMO_JWT_ISSUER a AMO_JWT_SECRET. Environment omezte na větev main a nastavte
 # povinné schválení (Required reviewers).
+#
+# Volba „draft“ (výchozí): vydání vznikne jako neveřejný koncept. Po kontrole ho zveřejníte
+# na GitHubu (Releases → koncept → Publish release); soubory i atestace zůstanou stejné.
 
 name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      draft:
+        description: "Jen koncept (neveřejný), ke kontrole před zveřejněním"
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -228,8 +236,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.sestaveni.outputs.version }}
+          DRAFT: ${{ inputs.draft }}
         run: |
-          gh release create "v$VERSION" \
+          draft=
+          if [ "$DRAFT" = true ]; then draft=--draft; fi
+          gh release create "v$VERSION" $draft \
             --target "$GITHUB_SHA" \
             --title "LibreSDAT $VERSION" \
             --generate-notes \
