@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>LibreSDAT – zapnutí podpory SDAT</title>
+<style>
+  body { font: 15px/1.55 system-ui, sans-serif; max-width: 44rem; margin: 2.5rem auto; padding: 0 1.2rem; color: #1f2328; }
+  h1 { font-size: 1.45rem; margin-bottom: .3rem; }
+  .state { font-weight: 600; margin: 1.2rem 0 .6rem; }
+  .state.on { color: #1a7f37; } .state.off { color: #6e7781; }
+  button { font: inherit; padding: .45rem 1.1rem; }
+  ul { padding-left: 1.3rem; } li { margin: .25rem 0; }
+  .note { color: #57606a; font-size: .92rem; }
+</style>
+</head>
+<body>
+<h1>LibreSDAT</h1>
+<p>Podepisování vstupních zpráv pro SDAT ČNB. Než ho začnete používat, je potřeba podporu
+SDAT výslovně zapnout.</p>
+
+<h2>Co se po zapnutí změní</h2>
+<ul>
+  <li><strong>Na stránkách <code>sdat.cnb.cz</code> a <code>sdatt.cnb.cz</code> se Firefox
+    představí jako Chrome na Windows</strong> (hlavička <code>User-Agent</code>
+    a vlastnosti <code>navigator.*</code>). SDAT k podpisu pouští jen Chrome a Edge.
+    Jinde se Firefox nemění.</li>
+  <li>Stránky SDAT na HTTPS dostanou rozhraní, kterým knihovna I.CA žádá o podpis.
+    Každý podpis pak ještě potvrdíte v okně LibreSDAT mimo prohlížeč.</li>
+</ul>
+<p class="note">LibreSDAT je nezávislý projekt, ČNB ani I.CA ho neschválily ani nepodporují.</p>
+
+<p id="state" class="state">…</p>
+<p><button id="toggle" type="button" disabled>…</button></p>
+<p class="note">Vypnutím se Firefox na SDAT vrátí k vlastní identifikaci a stránky SDAT
+rozhraní pro podpis ztratí. Stránku najdete i později v <code>about:addons</code> →
+LibreSDAT → Předvolby.</p>
+<script src="welcome.js"></script>
+</body>
+</html>

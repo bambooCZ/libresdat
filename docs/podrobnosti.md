@@ -17,7 +17,8 @@ stránka SDAT ──▶ rozšíření LibreSDAT ──▶ nativní host LibreSDA
   které knihovna I.CA očekává (ve variantě pro Firefox i pro Chrome), a předává zprávy
   nativnímu hostu. SDAT pouští k podpisu jen Chrome a Edge, proto se rozšíření na
   `sdat.cnb.cz` a `sdatt.cnb.cz` hlásí jako Chrome na Windows (hlavička `User-Agent`
-  i `navigator.*`). Jinde se Firefox chová beze změny.
+  i `navigator.*`). Obojí jen po výslovném zapnutí na stránce rozšíření, viz
+  [Nakládání s daty](#nakládání-s-daty). Jinde se Firefox chová beze změny.
 - **`src/`**: nativní host v Javě. Obsluhuje protokol, vybírá certifikát a podepisuje
   ve formátu **XAdES Baseline-B, detached, SHA-256**, který SDAT vyžaduje. Používá
   knihovnu [EU DSS](https://github.com/esig/dss). Dialogy jsou nativní okna GTK 3 přes
@@ -32,7 +33,9 @@ s Firefoxem ze snapu v Ubuntu a na aarch64 (Raspberry Pi 4).
 | Oprávnění | Proč |
 |---|---|
 | `nativeMessaging` | spojení s nativním hostem LibreSDAT |
-| `declarativeNetRequest` | hlavička `User-Agent` Chromu na `sdat.cnb.cz` a `sdatt.cnb.cz` |
+| `declarativeNetRequest` | hlavička `User-Agent` Chromu na `sdat.cnb.cz` a `sdatt.cnb.cz` (jen po zapnutí) |
+| `scripting` | po zapnutí zaregistrovat rozhraní pro knihovnu I.CA na stránkách SDAT, po vypnutí ho odebrat |
+| `storage` | zapamatovat si, zda je podpora SDAT zapnutá |
 | přístup k `sdat.cnb.cz`, `sdatt.cnb.cz` | rozhraní pro knihovnu I.CA na stránkách SDAT (ostatní weby ČNB ho nedostanou) |
 
 Přístup k `localhost` má jen [vývojové sestavení](#vyzkoušení-bez-sdat), vydání ne.
@@ -239,6 +242,30 @@ Máte-li v počítači TPM, je lepší než ukládat heslo **přesunout do TPM s
 s ním mohl nanejvýš podepisovat přímo na tomto počítači.
 
 ## Nakládání s daty
+
+**Zapnutí podpory SDAT.** Po instalaci je rozšíření nečinné: nemění hlavičky ani
+`navigator.*` a stránky nedostanou podpisové rozhraní. Při instalaci se otevře stránka
+`welcome.html`, která vysvětlí změnu identifikace prohlížeče a nabídne *Zapnout*. Teprve
+pak rozšíření zaregistruje content script pro SDAT a pravidlo pro hlavičku `User-Agent`.
+*Vypnout* obojí odebere a ukončí otevřená spojení se stránkami. Toto zapnutí je oddělené
+od souhlasu s daty (Firefox ho vyžaduje při instalaci) i od potvrzení každého podpisu
+(dialog hostu).
+
+**Deklarace dat pro Firefox** (`data_collection_permissions`, povinné, Firefox je ukáže
+při instalaci):
+
+| Kategorie | Proč |
+|---|---|
+| `websiteContent` | vstupní zpráva a název dokumentu ze stránky SDAT jdou do místního hostu |
+| `personallyIdentifyingInfo` | host vrací stránce certifikát se jménem (často i e-mailem) podepisujícího |
+| `financialAndPaymentInfo` | vstupní zpráva obsahuje data výkazu, ne jen otisky |
+
+Nic z toho nejde mimo počítač jinak než přes stránku SDAT, kterou uživatel sám používá.
+Rozšíření ani host nic neposílají správci projektu.
+
+Verze 0.1.8 a starší deklarovaly `none` a podporu SDAT měly zapnutou hned. Nové vydání
+je jiný doplněk (jiné ID), takže je nenahradí: 0.1.8 zůstane, dokud ji uživatel
+v `about:addons` neodebere, a s novým hostem se nespojí.
 
 Rozšíření předává mezi stránkou a nativním hostem na stejném počítači požadavky
 knihovny I.CA. Zahrnují obsah zprávy k podpisu, údaje jako název dokumentu a veřejné

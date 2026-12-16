@@ -2,6 +2,10 @@
 /*
  * LibreSDAT – background.
  *
+ * Podpora SDAT (změna identifikace prohlížeče a podpisové rozhraní) funguje jen po
+ * výslovném zapnutí na stránce rozšíření (settings.js, welcome.html). Při instalaci se
+ * ta stránka otevře sama.
+ *
  * Každá stránka (spojení z content scriptu) dostane vlastní instanci nativního hostu.
  * Původ stránky ověří background podle údajů Firefoxu o odesílateli (policy.js) a pošle
  * ho hostu v úvodní zprávě spolu s verzí rozšíření. Host odpoví svou verzí; dokud
@@ -20,6 +24,41 @@ function errorMessage(number, text) {
   return { type: "error", number, content: encodeB64("LibreSDAT: " + text) };
 }
 
+// --- zapnutí podpory SDAT ---
+
+let enabled = false;
+/** Otevřená spojení se stránkami a jak je ukončit (při vypnutí). */
+const openPages = new Map();
+
+const apply = (value) => applyEnabled(browser, value, SIGNING_ORIGINS, sdatUserAgent(), SDAT_HOSTS)
+  .catch((e) => console.error("LibreSDAT: nastavení podpory SDAT", e));
+
+// Při každém probuzení backgroundu: stav z úložiště, content script a pravidlo podle něj
+// (pravidlo pro hlavičky platí jen do restartu a verze Chromu se odvozuje z data).
+const stateReady = readEnabled(browser)
+  .catch(() => false)
+  .then(async (value) => {
+    enabled = value;
+    await apply(value);
+  });
+
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !(ENABLED_KEY in changes)) return;
+  enabled = changes[ENABLED_KEY].newValue === true;
+  apply(enabled);
+  if (!enabled) {
+    for (const close of [...openPages.values()]) close();
+  }
+});
+
+browser.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "install") {
+    browser.tabs.create({ url: browser.runtime.getURL("welcome.html") });
+  }
+});
+
+// --- spojení se stránkou ---
+
 browser.runtime.onConnect.addListener((page) => {
   const origin = verifiedOrigin(page, browser.runtime.id, SIGNING_ORIGINS);
   if (!origin) {
@@ -27,7 +66,27 @@ browser.runtime.onConnect.addListener((page) => {
     page.disconnect();
     return;
   }
+  // Zprávy, které přijdou dřív, než je znám stav zapnutí, počkají.
+  const early = [];
+  let gone = false;
+  const collect = (m) => early.push(m);
+  const leave = () => { gone = true; };
+  page.onMessage.addListener(collect);
+  page.onDisconnect.addListener(leave);
+  stateReady.then(() => {
+    page.onMessage.removeListener(collect);
+    page.onDisconnect.removeListener(leave);
+    if (gone) return;
+    if (!enabled) {
+      console.warn("LibreSDAT: podpora SDAT není zapnutá, spojení odmítnuto");
+      page.disconnect();
+      return;
+    }
+    servePage(page, origin, early);
+  });
+});
 
+function servePage(page, origin, early) {
   let native = null;
   let ready = false;
   let failed = false;
@@ -89,7 +148,18 @@ browser.runtime.onConnect.addListener((page) => {
     return native;
   };
 
-  page.onMessage.addListener((m) => {
+  const closeNative = () => {
+    clearTimeout(helloTimer);
+    if (native) {
+      if (ready) {
+        try { native.postMessage({ type: "directive", content: "close" }); } catch (e) { /* už ukončen */ }
+      }
+      native.disconnect();
+      native = null;
+    }
+  };
+
+  const onPageMessage = (m) => {
     if (failed) return;
     const decision = classifyPageMessage(m);
     switch (decision.action) {
@@ -120,37 +190,19 @@ browser.runtime.onConnect.addListener((page) => {
       default:
         if (decision.reason) console.warn("LibreSDAT: zpráva ze stránky zahozena: " + decision.reason);
     }
-  });
+  };
 
+  // Vypnutí podpory SDAT ukončí i otevřená spojení (onDisconnect se při vlastním
+  // disconnect() nevolá, proto úklid zvlášť).
+  openPages.set(page, () => {
+    openPages.delete(page);
+    closeNative();
+    try { page.disconnect(); } catch (e) { /* už odpojeno */ }
+  });
+  page.onMessage.addListener(onPageMessage);
   page.onDisconnect.addListener(() => {
-    clearTimeout(helloTimer);
-    if (native) {
-      if (ready) {
-        try { native.postMessage({ type: "directive", content: "close" }); } catch (e) { /* už ukončen */ }
-      }
-      native.disconnect();
-      native = null;
-    }
+    openPages.delete(page);
+    closeNative();
   });
-});
-
-// Hlavička User-Agent na doménách SDAT (viz sdat_ua.js). Session pravidlo se nastaví
-// při každém probuzení backgroundu, takže verze Chromu drží krok s datem.
-browser.declarativeNetRequest.updateSessionRules({
-  removeRuleIds: [1],
-  addRules: [{
-    id: 1,
-    priority: 1,
-    action: {
-      type: "modifyHeaders",
-      requestHeaders: [{ header: "user-agent", operation: "set", value: sdatUserAgent() }],
-    },
-    // Všechny typy požadavků: bez resourceTypes i excludedResourceTypes by pravidlo
-    // vynechalo main_frame. Výčet typů nestačí – SDAT (ZK) posílá při odchodu ze stránky
-    // sendBeacon (typ „beacon“) a požadavek s jiným UA mu zruší relaci.
-    condition: {
-      requestDomains: SDAT_HOSTS,
-      excludedResourceTypes: [],
-    },
-  }],
-}).catch((e) => console.error("LibreSDAT: pravidlo pro User-Agent", e));
+  for (const m of early) onPageMessage(m);
+}
