@@ -109,4 +109,7 @@ bezpečné cesty v tarech (jen soubory a adresáře, žádné symlinky, absolutn
 
 2. Pokud je obsah stejný jako u jiného taru (např. licence artefaktů DSS), udělejte
    místo kopie relativní symlink: `ln -s ../<jiný-id>/<verze>.tar.gz <verze>.tar.gz`.
-3. Tary starých verzí build ohlásí jako nepoužité. Smažte je.
+3. Při přípravě taru porovnejte licenční soubory v JARu knihovny (`META-INF/`, kořen,
+   `about.html`) s tarem a projděte obsah třetích stran uvedený v NOTICE: šíří se jeho
+   kód v JARu a plyne z toho další povinnost? Výsledek uveďte v popisu pull requestu.
+4. Tary starých verzí build ohlásí jako nepoužité. Smažte je.
