@@ -140,3 +140,10 @@ secret-tool clear application libresdat                       # hesla v klíčen
 ```
 
 V `about:addons` pak odeberte rozšíření LibreSDAT.
+
+## Licence
+
+LibreSDAT je šířen pod licencí [0BSD](LICENSE). Licence a zdrojové kódy použitých knihoven
+popisuje [docs/podrobnosti.md](docs/podrobnosti.md#licence). Licence a zdroje knihoven pro
+starší verze (0.1.1 až 0.1.7) najdete ve vydání
+[0.1.8](https://github.com/bambooCZ/libresdat/releases/tag/v0.1.8).
