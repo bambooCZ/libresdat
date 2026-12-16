@@ -142,6 +142,29 @@
                             <outputAbsoluteArtifactFilename>false</outputAbsoluteArtifactFilename>
                         </configuration>
                     </execution>
+                    <!-- Původní JARy všech závislostí (kromě test) pro kontrolu licencí
+                         (tools/licence-check.sh): licenční soubory v nich proti tarům v licences/. -->
+                    <execution>
+                        <id>licences-upstream</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/upstream-jars</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <prependGroupId>true</prependGroupId>
+                        </configuration>
+                    </execution>
+                    <!-- SWT (provided) zvlášť: includeScope neumí „všechno kromě test“. -->
+                    <execution>
+                        <id>licences-upstream-provided</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/upstream-jars</outputDirectory>
+                            <includeScope>provided</includeScope>
+                            <prependGroupId>true</prependGroupId>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <!-- Licence: ke každé závislosti musí být licences/<groupId>:<artifactId>/<version>.tar.gz,
@@ -161,8 +184,8 @@
                                 <argument>${project.basedir}/licences/collect.sh</argument>
                                 <argument>${project.build.directory}/dependencies.txt</argument>
                                 <argument>${project.build.outputDirectory}/META-INF/third-party</argument>
-                                <!-- Archiv „Source code" tagu, který vytváří release.yml (v<verze>). -->
-                                <argument>https://github.com/bambooCZ/libresdat/archive/refs/tags/v${project.version}.tar.gz</argument>
+                                <!-- Základ adresy archivu zdrojů; revizi (commit) doplní collect.sh. -->
+                                <argument>https://github.com/bambooCZ/libresdat/archive/</argument>
                                 <!-- Co patří přímo do kořene distribučního ZIPu (release.yml). -->
                                 <argument>${project.build.directory}/package</argument>
                             </arguments>

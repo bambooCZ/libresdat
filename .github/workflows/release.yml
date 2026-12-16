@@ -106,19 +106,8 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # Název bez verze, aby fungoval odkaz releases/latest/download/libresdat.zip.
-          mkdir -p dist/libresdat/packaging
-          cp target/libresdat-host.jar dist/libresdat/libresdat-host.jar
-          # SWT (dialogy) pro x86_64 a aarch64; install.sh vybere podle architektury Javy.
-          mkdir -p dist/libresdat/.swt
-          cp target/swt/org.eclipse.swt.gtk.linux.*.jar dist/libresdat/.swt/
-          cp "dist/libresdat-$VERSION.xpi" dist/libresdat/libresdat.xpi
-          cp install.sh LICENSE dist/libresdat/
-          # Povinné soubory z licences/<id>/package/ (např. výrazná upozornění podle LGPL).
-          cp -R target/package/. dist/libresdat/
-          cp packaging/libresdat-host packaging/libresdat-tpm-import dist/libresdat/packaging/
-          echo "$VERSION" > dist/libresdat/VERSION
-          (cd dist && zip -r -X libresdat.zip libresdat)
+          tools/package.sh "$VERSION" "dist/libresdat-$VERSION.xpi" dist
+          tools/licence-check.sh dist/libresdat.zip
           unzip -l dist/libresdat.zip
 
       - name: Release

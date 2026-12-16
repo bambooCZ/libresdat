@@ -304,11 +304,17 @@ K hlášení přiložte řádek se spuštěním LibreSDAT a řádky okolo chyby.
 LibreSDAT je šířen pod licencí [0BSD](../LICENSE). Licence, copyrighty a NOTICE všech
 knihoven jsou v `libresdat-host.jar` v adresáři `META-INF/third-party/<groupId>:<artifactId>/<verze>/`.
 Berou se z [`licences/`](../licences) v repozitáři: ke každé závislosti musí existovat
-`licences/<groupId>:<artifactId>/<verze>.tar.gz` (smí být prázdný), jinak build skončí chybou.
+`licences/<groupId>:<artifactId>/<verze>.tar.gz`, jinak build skončí chybou.
 
-Zdrojové kódy LibreSDAT jsou u každého vydání pod odkazem **Source code**. Ve stejném
-archivu jsou i kompletní zdrojové kódy knihoven, u kterých to licence vyžaduje (DSS, SWT),
-v `licences/<groupId>:<artifactId>/source/<verze>.tar.gz`. Soubor `SOURCE` vedle jejich
-licence v JARu na ně odkazuje. Výrazná upozornění, která LGPL 2.1 vyžaduje u každé kopie
-(DSS a části SWT), jsou v kořeni instalačního ZIPu jako `VYRAZNE_UPOZORNENI_*.html`.
-Podrobnosti jsou v [licences/README.md](../licences/README.md).
+Kompletní zdrojové kódy knihoven, u kterých to licence vyžaduje (DSS, SWT), jsou
+v `licences/<groupId>:<artifactId>/source/<verze>.tar.gz`, tedy v archivu zdrojových kódů
+každé revize LibreSDAT. Soubor `SOURCE` vedle jejich licence v JARu odkazuje na archiv
+přesně té revize (commitu), ze které se sestavovalo, a na cestu k taru. Výrazná
+upozornění, která LGPL 2.1 vyžaduje u každé kopie (DSS a části SWT), jsou v kořeni instalačního
+ZIPu jako `VYRAZNE_UPOZORNENI_*.html`, spolu s přehledem `LICENCE.md`. `install.sh` je
+zkopíruje do `~/.local/share/libresdat/licence/`.
+
+Úplnost hlídá v CI `tools/licence-check.sh` (licenční soubory původních JARů proti tarům,
+tary proti výslednému JARu a ZIPu, seznam požadavků `licences/pozadavky.tsv`, bezpečné
+cesty v tarech) a `tools/licence-check-test.sh`, který ověřuje, že kontrola chyby opravdu
+odhalí. Podrobnosti jsou v [licences/README.md](../licences/README.md).
