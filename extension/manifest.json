@@ -7,7 +7,8 @@
     "nativeMessaging",
     "declarativeNetRequest",
     "scripting",
-    "storage"
+    "storage",
+    "notifications"
   ],
   "host_permissions": [
     "https://sdat.cnb.cz/*",

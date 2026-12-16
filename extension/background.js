@@ -72,9 +72,34 @@ function markSdatTabs() {
     .catch((e) => console.error("LibreSDAT: odznak na kartách SDAT", e));
 }
 
+// Systémové oznámení při otevření SDAT s vypnutou podporou, jednou za spuštění prohlížeče
+// (storage.session přežije uspání backgroundu, ne restart). Kliknutí otevře zapnutí.
+const NOTICE_ID = "libresdat-disabled";
+const NOTICE_SHOWN_KEY = "disabledNoticeShown";
+
+async function noticeDisabledOnce() {
+  const shown = await browser.storage.session.get(NOTICE_SHOWN_KEY);
+  if (shown[NOTICE_SHOWN_KEY]) return;
+  await browser.storage.session.set({ [NOTICE_SHOWN_KEY]: true });
+  const notice = disabledNotice();
+  await browser.notifications.create(NOTICE_ID, { type: "basic", title: notice.title, message: notice.message });
+}
+
+browser.notifications.onClicked.addListener((id) => {
+  if (id !== NOTICE_ID) return;
+  browser.notifications.clear(id);
+  browser.runtime.openOptionsPage();
+});
+
 // Odznak podle karty platí do další navigace; po načtení stránky SDAT se nastaví znovu.
-browser.tabs.onUpdated.addListener((tabId) => { stateReady.then(() => markTab(tabId)); },
-  { urls: SDAT_TAB_PATTERNS, properties: ["status"] });
+browser.tabs.onUpdated.addListener((tabId, change) => {
+  stateReady.then(() => {
+    markTab(tabId);
+    if (!enabled && change.status === "complete") {
+      noticeDisabledOnce().catch((e) => console.error("LibreSDAT: oznámení", e));
+    }
+  });
+}, { urls: SDAT_TAB_PATTERNS, properties: ["status"] });
 stateReady.then(markSdatTabs);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && ENABLED_KEY in changes) markSdatTabs();

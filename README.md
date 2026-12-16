@@ -48,10 +48,9 @@ Pak:
    nikam mimo váš počítač a SDAT je neposílá.
 4. Otevře se stránka LibreSDAT. Přečtěte si, co se změní, a klikněte na **Zapnout**.
    Do té doby se Firefox na SDAT chová jako obvykle a podepisovat nejde. Zapínejte
-   (i vypínejte), když nejste v SDAT přihlášení: změna identifikace prohlížeče uprostřed
-   přihlášení vede v SDAT k odhlášení s chybou 403, pak se stačí přihlásit znovu. Vypnout (a znovu
+   (i vypínejte), když nejste v SDAT přihlášení, jinak může dojít k odhlášení. Vypnout (a znovu
    zapnout) to jde kdykoli tlačítkem LibreSDAT v liště. Když je LibreSDAT vypnutý,
-   ukazuje na stránkách SDAT červený odznak „!“.
+   upozorní na to při otevření SDAT oznámením a červeným odznakem „!“.
 
 V Ubuntu se Firefox při prvním otevření SDAT zeptá *Allow Firefox to start WebExtension
 backend?*. Potvrďte *Allow*.

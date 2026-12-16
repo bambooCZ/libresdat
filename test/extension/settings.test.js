@@ -12,7 +12,7 @@ function load(configFile = "extension/config.js") {
   for (const file of [configFile, "extension/sdat_ua.js", "extension/settings.js"]) {
     vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
   }
-  return vm.runInContext(`({ readEnabled, applyEnabled, signingMatches, sdatBadge, ENABLED_KEY,
+  return vm.runInContext(`({ readEnabled, applyEnabled, signingMatches, sdatBadge, disabledNotice, ENABLED_KEY,
     origins: SIGNING_ORIGINS, hosts: SDAT_HOSTS, ua: sdatUserAgent() })`, context);
 }
 const s = load();
@@ -93,4 +93,11 @@ test("odznak na kartě SDAT upozorní jen na vypnutou podporu", () => {
   assert.equal(s.sdatBadge(false).text, "!");
   assert.match(s.sdatBadge(false).title, /vypnutý/);
   assert.equal(s.sdatBadge(true).text, "");
+});
+
+test("oznámení o vypnuté podpoře je krátké a bez technických podrobností", () => {
+  const n = s.disabledNotice();
+  assert.match(n.title, /vypnutý/);
+  assert.ok(n.message.length < 140, "systémová oznámení text zkracují");
+  assert.doesNotMatch(n.message, /User-Agent|403/);
 });

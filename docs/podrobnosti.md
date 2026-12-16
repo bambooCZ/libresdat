@@ -36,6 +36,7 @@ s Firefoxem ze snapu v Ubuntu a na aarch64 (Raspberry Pi 4).
 | `declarativeNetRequest` | hlavička `User-Agent` Chromu na `sdat.cnb.cz` a `sdatt.cnb.cz` (jen po zapnutí) |
 | `scripting` | po zapnutí zaregistrovat rozhraní pro knihovnu I.CA na stránkách SDAT, po vypnutí ho odebrat |
 | `storage` | zapamatovat si, zda je podpora SDAT zapnutá |
+| `notifications` | upozornit při otevření SDAT, že je podpora vypnutá |
 | přístup k `sdat.cnb.cz`, `sdatt.cnb.cz` | rozhraní pro knihovnu I.CA na stránkách SDAT (ostatní weby ČNB ho nedostanou) |
 
 Přístup k `localhost` má jen [vývojové sestavení](#vyzkoušení-bez-sdat), vydání ne.
@@ -247,10 +248,11 @@ s ním mohl nanejvýš podepisovat přímo na tomto počítači.
 `navigator.*` a stránky nedostanou podpisové rozhraní. Při instalaci se otevře stránka
 `welcome.html`, která vysvětlí změnu identifikace prohlížeče a nabídne *Zapnout*. Teprve
 pak rozšíření zaregistruje content script pro SDAT a pravidlo pro hlavičku `User-Agent`.
-*Vypnout* obojí odebere a ukončí otevřená spojení se stránkami. SDAT váže přihlášení
-na identifikaci prohlížeče, takže zapnutí či vypnutí během přihlášení skončí v SDAT
-chybou 403 a novým přihlášením; stránka na to upozorňuje. Tlačítko LibreSDAT v liště
-otevře tutéž stránku; na kartách SDAT při vypnuté podpoře ukazuje odznak „!“. Toto zapnutí je oddělené
+*Vypnout* obojí odebere a ukončí otevřená spojení se stránkami. Zapnutí či vypnutí během
+přihlášení v SDAT mění identifikaci prohlížeče uprostřed relace a může vést k odhlášení
+(chyba 403); stránka proto doporučuje přepínat mimo přihlášení. Tlačítko LibreSDAT v liště
+otevře tutéž stránku; na kartách SDAT při vypnuté podpoře ukazuje odznak „!“ a jednou za
+spuštění prohlížeče systémové oznámení, jehož kliknutí stránku otevře. Toto zapnutí je oddělené
 od souhlasu s daty (Firefox ho vyžaduje při instalaci) i od potvrzení každého podpisu
 (dialog hostu).
 

@@ -81,3 +81,11 @@ function sdatBadge(enabled) {
     ? { text: "", title: "LibreSDAT: podpora SDAT je zapnutá" }
     : { text: "!", title: "LibreSDAT je vypnutý – klikněte pro zapnutí" };
 }
+
+/** Systémové oznámení při otevření SDAT, když je podpora vypnutá. */
+function disabledNotice() {
+  return {
+    title: "LibreSDAT je vypnutý",
+    message: "V SDAT teď podepisovat nejde. Klikněte sem a podporu SDAT zapněte, ideálně ještě před přihlášením.",
+  };
+}
