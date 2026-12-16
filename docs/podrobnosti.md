@@ -249,8 +249,9 @@ s ním mohl nanejvýš podepisovat přímo na tomto počítači.
 `welcome.html`, která vysvětlí změnu identifikace prohlížeče a nabídne *Zapnout*. Teprve
 pak rozšíření zaregistruje content script pro SDAT a pravidlo pro hlavičku `User-Agent`.
 *Vypnout* obojí odebere a ukončí otevřená spojení se stránkami. Zapnutí či vypnutí během
-přihlášení v SDAT mění identifikaci prohlížeče uprostřed relace a může vést k odhlášení
-(chyba 403); stránka proto doporučuje přepínat mimo přihlášení. Tlačítko LibreSDAT v liště
+přihlášení v SDAT mění identifikaci prohlížeče uprostřed relace a SDAT pak první načtení
+odmítne chybou 403 a relaci zruší. Okénko u tlačítka proto po přepnutí na kartě SDAT
+načte úvodní stránku SDAT dvakrát a uživatel skončí u přihlášení. Tlačítko LibreSDAT v liště
 otevře okénko se zapnutím a vypnutím. Na kartách SDAT při vypnuté podpoře ukazuje odznak
 „!“ a jednou za spuštění prohlížeče okénko otevře samo (Firefox 149 a novější); ve starším
 Firefoxu místo něj systémové oznámení. Toto zapnutí je oddělené

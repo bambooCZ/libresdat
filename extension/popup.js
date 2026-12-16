@@ -2,8 +2,9 @@
 // Okénko u tlačítka v liště: zapnutí a vypnutí podpory SDAT. Změnu v storage.local
 // provede background (settings.js); okénko jen počká, až se projeví.
 //
-// Na kartě SDAT pak přejde na úvodní stránku SDAT, ne obnoví aktuální: změna identifikace
-// prohlížeče během přihlášení SDAT relaci zruší a obnovení by skončilo chybou 403.
+// Na kartě SDAT pak přejde na úvodní stránku SDAT. Změna identifikace prohlížeče během
+// přihlášení SDAT relaci zruší a první načtení po změně (jakékoli URL) odmítne chybou 403;
+// další už projde. Okénko proto úvodní stránku načte dvakrát.
 const $ = (id) => document.getElementById(id);
 let sdatTab = null;
 
@@ -25,11 +26,34 @@ async function applied(enabled) {
   }
 }
 
+/** Načte url do karty a počká na dokončení (nejvýš 15 s). */
+function navigate(tabId, url) {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      browser.tabs.onUpdated.removeListener(listener);
+      resolve();
+    };
+    const listener = (id, change) => {
+      if (id === tabId && change.status === "complete") done();
+    };
+    const timer = setTimeout(done, 15000);
+    browser.tabs.onUpdated.addListener(listener);
+    browser.tabs.update(tabId, { url });
+  });
+}
+
+async function goToStartPage(tab) {
+  const url = sdatStartPage(tab.url);
+  await navigate(tab.id, url);
+  await navigate(tab.id, url);
+}
+
 async function setEnabled(value) {
   for (const b of document.querySelectorAll("button")) b.disabled = true;
   await browser.storage.local.set({ [ENABLED_KEY]: value });
   await applied(value);
-  if (sdatTab) await browser.tabs.update(sdatTab.id, { url: sdatStartPage(sdatTab.url) });
+  if (sdatTab) await goToStartPage(sdatTab);
   window.close();
 }
 
