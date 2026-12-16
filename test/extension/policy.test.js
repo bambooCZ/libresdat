@@ -1,5 +1,5 @@
 "use strict";
-// Testy extension/policy.js mimo prohlížeč: node --test test/extension/
+// Testy extension/policy.js mimo prohlížeč: npm test
 // Soubory rozšíření nejsou moduly, proto se načtou do vlastního kontextu jako v prohlížeči.
 const test = require("node:test");
 const assert = require("node:assert/strict");

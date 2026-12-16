@@ -5,7 +5,7 @@
   "license": "0BSD",
   "scripts": {
     "lint": "web-ext lint --source-dir extension",
-    "test": "node --test test/extension/",
+    "test": "node --test test/extension/*.test.js",
     "build": "web-ext build --source-dir extension --artifacts-dir target/xpi --filename libresdat-unsigned.xpi --overwrite-dest",
     "check-xpi": "tools/check-xpi.sh target/xpi/libresdat-unsigned.xpi"
   },
