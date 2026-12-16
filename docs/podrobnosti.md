@@ -91,7 +91,7 @@ kontroluje CI (`tools/check-xpi.sh`).
 
 ```sh
 mvn verify         # testy hostu a sestavení
-npm ci --ignore-scripts && npm run lint    # kontrola rozšíření (web-ext, Node 24)
+npm ci --ignore-scripts && npm run lint    # kontrola rozšíření (web-ext, Node 26)
 ```
 
 Testy si zkušební klíče a certifikáty vytvářejí samy. Běží s domovem a adresáři XDG
