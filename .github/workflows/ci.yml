@@ -1,0 +1,59 @@
+# Kontrola každého pull requestu do main (a stavu main po sloučení): sestavení hostu
+# s testy na JDK 21 a kontrola rozšíření. Bez tajemství a bez práva zápisu.
+#
+# Jména jobů ("Host", "Rozšíření") jsou povinné kontroly v rulesetu větve main;
+# při přejmenování je třeba upravit i ruleset.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: Host
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # verify: překlad, testy, sběr licencí (chybějící licence sestavení shodí) a JAR.
+      - name: Sestavení a testy
+        run: mvn -B verify
+
+  extension:
+    name: Rozšíření
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      # Přesné verze z package-lock.json; instalační skripty balíčků se nespouštějí.
+      - name: Nástroje
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
