@@ -28,8 +28,13 @@ final class Signer {
     private Signer() {
     }
 
+    /** Název dokumentu v podpisu (URI reference): jak ho dodala stránka, prázdný jako „document“. */
+    static String documentName(String uri) {
+        return uri == null || uri.isEmpty() ? "document" : uri;
+    }
+
     static byte[] xadesDetached(CertStore.Entry signer, byte[] data, String uri) throws HostException {
-        String name = uri == null || uri.isEmpty() ? "document" : uri;
+        String name = documentName(uri);
         try {
             XAdESSignatureParameters params = new XAdESSignatureParameters();
             params.setSignatureLevel(SignatureLevel.XAdES_BASELINE_B);

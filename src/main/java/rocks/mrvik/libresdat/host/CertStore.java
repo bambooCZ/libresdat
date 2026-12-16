@@ -25,8 +25,12 @@ import java.util.Set;
 
 /**
  * Certifikáty se soukromým klíčem ze souborů PKCS#12 a z karet (PKCS#11).
- * Otevřená úložiště se drží v paměti po dobu běhu hostu (jedna stránka), aby se heslo
- * nezadávalo při každém volání.
+ * Otevřená úložiště se drží v paměti, dokud stránka nezavolá IcsxFinalizeLibrary, nespojení
+ * neskončí nebo host nezavře nečinnost ({@link #close()}), aby se heslo nezadávalo při
+ * každém volání.
+ *
+ * <p>Certifikát vybírá uživatel v dialogu hostu. Stránka dostane jen ten vybraný
+ * ({@link #current}); při každém načtení se předchozí výběr nejdřív zahodí.
  */
 final class CertStore {
 
@@ -38,19 +42,45 @@ final class CertStore {
     record Entry(SignatureTokenConnection token, DSSPrivateKeyEntry key, X509Certificate cert, String pem) {
     }
 
+    private final Prompts prompts;
     private final Config config = Config.load();
     private final Map<Config.Source, SignatureTokenConnection> open = new HashMap<>();
     private Config.Source chosen;
+    /** Certifikát, který uživatel vybral v dialogu; platí jen pro otevřený zdroj {@link #chosen}. */
+    private Entry identity;
+    /** Co vidí stránka: nejvýš jeden, uživatelem vybraný certifikát. */
     private List<Entry> current = List.of();
     private Entry signer;
 
+    CertStore(Prompts prompts) {
+        this.prompts = prompts;
+    }
+
     int load(boolean cardOnly, int flags, Set<BigInteger> serials) throws HostException {
+        // Starý výběr zahodit dřív, než se cokoli zkusí: při chybě nebo zrušení nezůstane nic.
+        current = List.of();
+        signer = null;
         if (chosen == null || (cardOnly && chosen.type() != Config.Type.PKCS11)) {
             chosen = null;
-            signer = null;
+            identity = null;
         }
         SignatureTokenConnection token = chosen != null ? open.get(chosen) : chooseAndOpen(cardOnly);
+        int count = selectFrom(token, flags, serials);
+        if (count == 0) {
+            Dialogs.error("V " + chosen.shortLabel() + " není žádný platný certifikát pro podpis.");
+            chosen = null; // příště nabídnout výběr znovu
+        }
+        return count;
+    }
 
+    /**
+     * Z certifikátů zdroje, které projdou filtrem stránky, vybere jeden: dříve vybraný, pokud
+     * filtrem pořád projde, jediný, nebo ten, který uživatel zvolí v dialogu. Stránka pak
+     * vidí jen jeho. Vrací 0, když filtrem neprojde žádný, jinak 1.
+     */
+    int selectFrom(SignatureTokenConnection token, int flags, Set<BigInteger> serials) throws HostException {
+        current = List.of();
+        signer = null;
         List<Entry> found = new ArrayList<>();
         for (DSSPrivateKeyEntry key : token.getKeys()) {
             X509Certificate cert = key.getCertificate().getCertificate();
@@ -58,13 +88,48 @@ final class CertStore {
                 found.add(new Entry(token, key, cert, CertInfo.toPem(cert)));
             }
         }
-        current = found;
-        Log.info("Načteno certifikátů: " + found.size());
-        if (found.isEmpty()) {
-            Dialogs.error("V " + chosen.shortLabel() + " není žádný platný certifikát pro podpis.");
-            chosen = null; // příště nabídnout výběr znovu
+        Log.info("Certifikátů vyhovujících stránce: " + found.size());
+        Entry kept = null;
+        if (identity != null) {
+            for (Entry e : found) {
+                if (e.cert().equals(identity.cert())) {
+                    kept = e;
+                }
+            }
         }
-        return found.size();
+        identity = null;
+        if (found.isEmpty()) {
+            return 0;
+        }
+        if (kept == null && found.size() == 1) {
+            kept = found.get(0);
+        }
+        if (kept == null) {
+            int index = prompts.chooseIdentity(found.stream().map(Entry::cert).toList());
+            if (index < 0 || index >= found.size()) {
+                throw new HostException(HostException.CANCELLED, "Výběr certifikátu zrušen", true);
+            }
+            kept = found.get(index);
+        }
+        identity = kept;
+        current = List.of(kept);
+        return 1;
+    }
+
+    /** Zavře otevřené zdroje (karty, soubory) a zapomene výběr. */
+    void close() {
+        for (SignatureTokenConnection token : open.values()) {
+            try {
+                token.close();
+            } catch (RuntimeException e) {
+                Log.warn("Zdroj certifikátů nejde zavřít");
+            }
+        }
+        open.clear();
+        chosen = null;
+        identity = null;
+        current = List.of();
+        signer = null;
     }
 
     /** Zeptá se, odkud certifikát vzít, a zdroj otevře. Opakuje, dokud se otevření nepovede nebo uživatel nezruší. */

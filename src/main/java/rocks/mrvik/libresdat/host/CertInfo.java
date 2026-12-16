@@ -132,6 +132,12 @@ final class CertInfo {
         return false;
     }
 
+    /** Hodnota CN z DN, nebo celé DN, když CN nemá. */
+    static String commonName(String dn) {
+        String cn = rdn(dn, "CN");
+        return cn.isEmpty() ? dn : cn;
+    }
+
     private static String formatDate(Date d) {
         return new SimpleDateFormat("dd.MM.yyyy HH:mm:ss").format(d);
     }

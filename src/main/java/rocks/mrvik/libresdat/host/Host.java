@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -32,17 +33,37 @@ final class Host {
     /** Kolik znaků base64 poslat v jedné zprávě (s rezervou pod limitem 1 MiB). */
     private static final int CHUNK = 512 * 1024;
 
+    /**
+     * Po jak dlouhé nečinnosti host zavře zdroje certifikátů, zapomene data a skončí. Další
+     * požadavek stránky spustí nový host, který se na zdroj a heslo zeptá znovu.
+     */
+    static final Duration IDLE = Duration.ofMinutes(10);
+
     private final NativeMessaging channel;
     private final Client client;
+    private final Prompts prompts;
+    private final Duration idle;
+    private final Runnable onIdle;
+    /** Obsluha volání a úklid po nečinnosti se nesmějí prolnout. */
+    private final Object lock = new Object();
+    private long lastActivity = System.nanoTime();
     /** Původ stránky z úvodní zprávy (ověřený backgroundem rozšíření i hostem). */
     private String origin;
-    private final CertStore certStore = new CertStore();
+    private final CertStore certStore;
     private final ContentStore contents = new ContentStore();
     private final Map<Integer, String> errorMessages = new HashMap<>();
 
     Host(NativeMessaging channel, Client client) {
+        this(channel, client, Prompts.DIALOGS, IDLE, () -> System.exit(0));
+    }
+
+    Host(NativeMessaging channel, Client client, Prompts prompts, Duration idle, Runnable onIdle) {
         this.channel = channel;
         this.client = client;
+        this.prompts = prompts;
+        this.idle = idle;
+        this.onIdle = onIdle;
+        this.certStore = new CertStore(prompts);
     }
 
     /** Původ stránky, pro kterou host běží (po úspěšné úvodní výměně). */
@@ -50,31 +71,88 @@ final class Host {
         return origin;
     }
 
+    /** Pro testy: úložiště certifikátů, do kterého jde vložit zkušební zdroj. */
+    CertStore certStore() {
+        return certStore;
+    }
+
     void run() throws IOException {
-        JsonNode first = channel.read();
-        if (first == null || !hello(first)) {
-            return;
-        }
-        JsonNode msg;
-        while ((msg = channel.read()) != null) {
-            String type = msg.path("type").asText();
-            switch (type) {
-                case "call":
-                    handleCall(msg);
-                    break;
-                case "confirm":
-                    // Potvrzení přijetí části odpovědi; nic dalšího nepotřebujeme.
-                    break;
-                case "directive":
-                    if ("close".equals(msg.path("content").asText())) {
-                        Log.info("Prohlížeč požádal o ukončení");
+        Thread watchdog = Thread.ofPlatform().daemon().name("libresdat-idle").start(this::watchIdle);
+        try {
+            JsonNode first = channel.read();
+            if (first == null) {
+                return;
+            }
+            synchronized (lock) {
+                lastActivity = System.nanoTime();
+                if (!hello(first)) {
+                    return;
+                }
+            }
+            JsonNode msg;
+            while ((msg = channel.read()) != null) {
+                synchronized (lock) {
+                    lastActivity = System.nanoTime();
+                    if (!handle(msg)) {
                         return;
                     }
-                    Log.info("Ignoruji direktivu " + describeIdentifier(msg.path("content")));
-                    break;
-                default:
-                    Log.warn("Neznámý typ zprávy " + describeIdentifier(msg.path("type")));
+                    lastActivity = System.nanoTime();
+                }
             }
+        } finally {
+            watchdog.interrupt();
+            synchronized (lock) {
+                forget();
+            }
+        }
+    }
+
+    /** Obslouží jednu zprávu; false, když má host skončit. */
+    private boolean handle(JsonNode msg) throws IOException {
+        String type = msg.path("type").asText();
+        switch (type) {
+            case "call":
+                handleCall(msg);
+                break;
+            case "confirm":
+                // Potvrzení přijetí části odpovědi; nic dalšího nepotřebujeme.
+                break;
+            case "directive":
+                if ("close".equals(msg.path("content").asText())) {
+                    Log.info("Prohlížeč požádal o ukončení");
+                    return false;
+                }
+                Log.info("Ignoruji direktivu " + describeIdentifier(msg.path("content")));
+                break;
+            default:
+                Log.warn("Neznámý typ zprávy " + describeIdentifier(msg.path("type")));
+        }
+        return true;
+    }
+
+    /** Zavře zdroje certifikátů a zapomene výběr, data stránky i texty chyb. */
+    private void forget() {
+        certStore.close();
+        contents.clear();
+        errorMessages.clear();
+    }
+
+    private void watchIdle() {
+        long step = Math.max(10, Math.min(idle.toMillis() / 4, 30_000));
+        try {
+            while (true) {
+                Thread.sleep(step);
+                synchronized (lock) {
+                    if (System.nanoTime() - lastActivity >= idle.toNanos()) {
+                        Log.info("Host byl " + idle.toMinutes() + " min nečinný, zavírá zdroje a končí");
+                        forget();
+                        onIdle.run();
+                        return;
+                    }
+                }
+            }
+        } catch (InterruptedException e) {
+            // spojení skončilo
         }
     }
 
@@ -178,8 +256,12 @@ final class Host {
             // --- hostitel a knihovna ---
             case "InitHost":
             case "IcsxInitializeLibrary":
-            case "IcsxFinalizeLibrary":
             case "IcsxLogClear":
+                return;
+            case "IcsxFinalizeLibrary":
+                // Stránka skončila s knihovnou: zavřít karty a soubory, zapomenout výběr a data.
+                forget();
+                Log.info("Knihovna ukončena, zdroje certifikátů zavřeny");
                 return;
             case "LoadLibrary":
                 out.add(VIRTUAL_LIBRARY_DIR);
@@ -241,9 +323,16 @@ final class Host {
 
             // --- podpis ---
             case "IcsxXadesSignDetached": {
+                CertStore.Entry signer = certStore.signer();
+                // Nová kopie dat: dialog ukazuje otisk a ukládá přesně ty bajty, které se podepíší.
                 byte[] data = contents.resolve(in.path(0).asText());
-                String uri = in.path(1).asText("");
-                byte[] signature = Signer.xadesDetached(certStore.signer(), data, uri);
+                String document = Signer.documentName(in.path(1).asText(""));
+                SigningRequest request = new SigningRequest(origin, Client.environment(origin), signer.cert(), document, data);
+                if (!prompts.confirmSignature(request)) {
+                    throw new HostException(HostException.CANCELLED, "Podpis zrušen", true);
+                }
+                Log.info("Podpis potvrzen (" + data.length + " B)");
+                byte[] signature = Signer.xadesDetached(signer, request.data(), document);
                 String b64 = Base64.getEncoder().encodeToString(signature);
                 contents.store(b64);
                 out.add(b64);
@@ -300,6 +389,11 @@ final class Host {
 
         void store(String base64) {
             load(base64);
+        }
+
+        /** Zapomene všechna data. Čítač ID běží dál, aby staré ID nikdy neukázalo na nová data. */
+        void clear() {
+            items.clear();
         }
 
         void append(String id, String base64Part) throws HostException {
