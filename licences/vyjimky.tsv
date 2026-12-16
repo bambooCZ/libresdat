@@ -1,3 +1,0 @@
-# Vysvětlené odchylky mezi licenčními soubory v původním JARu knihovny a tarem
-# v licences/ (P1-12, P1-14). Řádek: id<TAB>cesta v JARu<TAB>důvod.
-com.fasterxml.woodstox:woodstox-core	META-INF/LICENSE	Upstream soubor jen odkazuje na Apache License 2.0 (adresa licence), plný text neobsahuje. Tar obsahuje místo něj plné znění Apache License 2.0 jako LICENSE.

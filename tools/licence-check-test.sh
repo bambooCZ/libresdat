@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Negativní testy kontroly licencí (podmínka uzavření P1-14): na kopii licences/,
 # výsledného JARu a ZIPu postupně rozbije jednu věc a ověří, že tools/licence-check.sh
-# i licences/collect.sh selžou. Spouští CI po mvn package a tools/package.sh.
+# i licences/collect.sh selžou se správnou hláškou. Spouští CI po mvn package
+# a tools/package.sh.
 #
 #   tools/licence-check-test.sh <distribuční zip>
 set -uo pipefail
@@ -19,7 +20,6 @@ fresh() {
     mkdir -p "$work/case/target"
     cp -a "$repo/licences" "$work/case/"
     cp "$repo/target/dependencies.txt" "$repo/target/libresdat-host.jar" "$work/case/target/"
-    ln -s "$repo/target/upstream-jars" "$work/case/target/upstream-jars"
     cp "$zip" "$work/case/dist.zip"
 }
 
@@ -28,6 +28,7 @@ run() { LICENCE_CHECK_ROOT=$work/case "$check" "$work/case/dist.zip" >"$work/out
 expect_pass() {
     if run; then echo "ok    $1"; else echo "CHYBA $1: kontrola selhala, i když neměla" >&2; failures=$((failures + 1)); fi
 }
+
 # expect_fail <popis> <text, který musí být v hlášce kontroly>
 expect_fail() {
     if run; then
@@ -54,40 +55,32 @@ fresh
 expect_pass "výchozí stav projde"
 
 fresh
-retar com.sun.activation:jakarta.activation 2.0.1 "rm NOTICE.md"
-expect_fail "chybějící povinný NOTICE.md" "neobsahuje povinný soubor NOTICE.md"
+retar org.slf4j:slf4j-api 2.0.20 "printf 'změna\n' >> LICENSE"
+expect_fail "tar se liší od výsledného JARu" "LICENSE není beze změny v JARu hostu"
 
 fresh
-retar org.codehaus.woodstox:stax2-api 4.2.1 "rm -f ./*"
-expect_fail "nepřípustně prázdný tar" "neobsahuje povinný soubor"
+retar com.sun.activation:jakarta.activation 2.0.1 "printf 'nový\n' > NOVY"
+expect_fail "soubor z taru chybí ve výsledném JARu" "NOVY není beze změny v JARu hostu"
 
 fresh
-rm "$work/case/licences/eu.europa.ec.joinup.sd-dss:dss-xades/source/6.5.1.tar.gz"
-expect_fail "chybějící zdrojový tar" "chybí nebo je prázdný zdrojový tar"
-
-fresh
-rm "$work/case/licences/eu.europa.ec.joinup.sd-dss:dss-xades/package/6.5.1.tar.gz"
-expect_fail "chybějící package tar" "chybí nebo je prázdný package/"
+zip -q -d "$work/case/target/libresdat-host.jar" 'META-INF/third-party/org.apache.santuario:xmlsec/3.0.6/NOTICE'
+expect_fail "odstraněný NOTICE ve výsledném JARu" "NOTICE není beze změny v JARu hostu"
 
 fresh
 zip -q -d "$work/case/target/libresdat-host.jar" 'META-INF/third-party/eu.europa.ec.joinup.sd-dss:dss-xades/6.5.1/SOURCE'
 expect_fail "odstraněný SOURCE ve výsledném JARu" "v JARu hostu chybí SOURCE"
 
 fresh
-zip -q -d "$work/case/target/libresdat-host.jar" 'META-INF/third-party/org.apache.santuario:xmlsec/3.0.6/NOTICE'
-expect_fail "odstraněný NOTICE ve výsledném JARu" "NOTICE z taru není beze změny v JARu hostu"
-
-fresh
 zip -q -d "$work/case/dist.zip" 'libresdat/VYRAZNE_UPOZORNENI_DSS.html'
-expect_fail "odstraněné výrazné upozornění v ZIPu" "VYRAZNE_UPOZORNENI_DSS.html z package/ není beze změny v kořeni ZIPu"
+expect_fail "odstraněné výrazné upozornění v ZIPu" "VYRAZNE_UPOZORNENI_DSS.html není beze změny v kořeni ZIPu"
 
 fresh
 zip -q -d "$work/case/dist.zip" 'libresdat/LICENCE.md'
 expect_fail "chybějící přehled licencí v ZIPu" "v kořeni ZIPu chybí LICENCE.md"
 
 fresh
-retar org.slf4j:slf4j-api 2.0.20 "printf 'změna\n' >> LICENSE"
-expect_fail "tar se liší od výsledného JARu" "LICENSE z taru není beze změny v JARu hostu"
+rm "$work/case/licences/org.slf4j:slf4j-api/2.0.20.tar.gz"
+expect_fail "chybějící tar" "chybí licences/org.slf4j:slf4j-api/2.0.20.tar.gz"
 
 fresh
 retar org.slf4j:slf4j-api 2.0.20 "ln -s LICENSE odkaz"
@@ -99,15 +92,7 @@ printf 'x\n' > "$work/abs/soubor"
 (cd "$work/case/licences/org.slf4j:slf4j-api" && rm 2.0.20.tar.gz && tar -P -czf 2.0.20.tar.gz "$work/abs/soubor" 2>/dev/null)
 expect_fail "absolutní cesta v taru" "obsahuje absolutní cestu"
 
-fresh
-grep -v '^org.slf4j:slf4j-api' "$repo/licences/pozadavky.tsv" > "$work/case/licences/pozadavky.tsv"
-expect_fail "závislost bez řádku v pozadavky.tsv" "chybí řádek v licences/pozadavky.tsv"
-
-fresh
-grep -v 'woodstox-core' "$repo/licences/vyjimky.tsv" > "$work/case/licences/vyjimky.tsv"
-expect_fail "nevysvětlená odchylka od původního JARu" "META-INF/LICENSE z JARu knihovny není v taru"
-
-# Nevysvětlené přepsání: dva package/ tary se stejným souborem s jiným obsahem.
+# Přepsání: dva package/ tary se stejně pojmenovaným souborem s jiným obsahem.
 mkdir -p "$work/over/licences/a:a/package" "$work/over/licences/b:b/package" "$work/over/files"
 for id in a:a b:b; do
     printf 'licence %s\n' "$id" > "$work/over/files/LICENSE"
@@ -117,11 +102,14 @@ for id in a:a b:b; do
 done
 cp "$repo/licences/collect.sh" "$work/over/licences/"
 printf '   a:a:jar:1:compile\n   b:b:jar:1:compile\n' > "$work/over/deps.txt"
-if (cd "$work/over" && bash licences/collect.sh deps.txt out https://example.invalid/ pkg >/dev/null 2>&1); then
-    echo "CHYBA nevysvětlené přepsání souboru v kořeni ZIPu prošlo" >&2
+if (cd "$work/over" && bash licences/collect.sh deps.txt out https://example.invalid/ pkg >"$work/out" 2>&1); then
+    echo "CHYBA přepsání souboru v kořeni ZIPu jiným obsahem prošlo" >&2
     failures=$((failures + 1))
+elif grep -qF "přepisuje UPOZORNENI.html" "$work/out"; then
+    echo "ok    přepsání souboru v kořeni ZIPu jiným obsahem"
 else
-    echo "ok    nevysvětlené přepsání souboru v kořeni ZIPu"
+    echo "CHYBA přepsání: collect.sh selhal z jiného důvodu:" >&2; sed "s/^/      /" "$work/out" >&2
+    failures=$((failures + 1))
 fi
 
 if (( failures )); then

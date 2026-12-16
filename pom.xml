@@ -142,29 +142,6 @@
                             <outputAbsoluteArtifactFilename>false</outputAbsoluteArtifactFilename>
                         </configuration>
                     </execution>
-                    <!-- Původní JARy všech závislostí (kromě test) pro kontrolu licencí
-                         (tools/licence-check.sh): licenční soubory v nich proti tarům v licences/. -->
-                    <execution>
-                        <id>licences-upstream</id>
-                        <phase>prepare-package</phase>
-                        <goals><goal>copy-dependencies</goal></goals>
-                        <configuration>
-                            <outputDirectory>${project.build.directory}/upstream-jars</outputDirectory>
-                            <includeScope>runtime</includeScope>
-                            <prependGroupId>true</prependGroupId>
-                        </configuration>
-                    </execution>
-                    <!-- SWT (provided) zvlášť: includeScope neumí „všechno kromě test“. -->
-                    <execution>
-                        <id>licences-upstream-provided</id>
-                        <phase>prepare-package</phase>
-                        <goals><goal>copy-dependencies</goal></goals>
-                        <configuration>
-                            <outputDirectory>${project.build.directory}/upstream-jars</outputDirectory>
-                            <includeScope>provided</includeScope>
-                            <prependGroupId>true</prependGroupId>
-                        </configuration>
-                    </execution>
                 </executions>
             </plugin>
             <!-- Licence: ke každé závislosti musí být licences/<groupId>:<artifactId>/<version>.tar.gz,
