@@ -26,7 +26,7 @@ fi
 cp "$ROOT/install.sh" "$ROOT/LICENSE" "$ROOT/packaging/LICENCE.md" "$STAGE/"
 # Povinné soubory z licences/<id>/package/ (výrazná upozornění podle LGPL a EPL).
 cp -R "$ROOT/target/package/." "$STAGE/"
-cp "$ROOT/packaging/libresdat-host" "$ROOT/packaging/libresdat-tpm-import" "$STAGE/packaging/"
+cp "$ROOT/packaging/libresdat-host" "$STAGE/packaging/"
 echo "$VERSION" > "$STAGE/VERSION"
 (cd "$OUT" && zip -q -r -X libresdat.zip libresdat)
 echo "Balíček: $OUT/libresdat.zip"

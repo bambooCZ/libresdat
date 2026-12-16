@@ -106,9 +106,27 @@ u každého pull requestu do `main`.
 ### Release
 
 Release se spouští ručně (*Actions → Release → Run workflow*, jen z `main`, jen
-maintainer nebo admin), `.github/workflows/release.yml`. Rozšíření přitom podepíše
-Mozilla. Verze SWT je jen v `pom.xml` (`swt.version`); release přibalí SWT
-z `target/swt/` jako `.swt/`.
+maintainer nebo admin), `.github/workflows/release.yml`. Má oddělené kroky s nejmenšími
+oprávněními:
+
+1. **Sestavení** (bez tajemství, jen čtení repozitáře): host s testy, nepodepsané XPI,
+   kontrola XPI a licencí. `npm ci` z `package-lock.json`, pluginy Mavenu s pevnými
+   verzemi (hlídá `maven-enforcer-plugin`).
+2. **Podpis** (environment `amo` se schválením, jediný krok s tajemstvími AMO): podepíše
+   na AMO přesně prověřené nepodepsané XPI.
+3. **Vydání** (bez tajemství AMO): `tools/compare-xpi.sh` ověří, že se podepsané XPI od
+   prověřeného liší jen podpisem Mozilly; pak ZIP, kontrola licencí, `SHA256SUMS`,
+   atestace původu a GitHub Release.
+
+Verze SWT je jen v `pom.xml` (`swt.version`); release přibalí SWT z `target/swt/` jako
+`.swt/`.
+
+**Ověření staženého ZIPu:**
+
+```sh
+sha256sum -c SHA256SUMS                                   # otisk z vydání
+gh attestation verify libresdat.zip --repo bambooCZ/libresdat   # ZIP vznikl v tomto repozitáři
+```
 
 ## Certifikáty
 
@@ -134,15 +152,11 @@ certutil -W -d sql:$HOME/.pki/nssdb                 # nastavit heslo úložišt�
 pk12util -i cnb.p12 -d sql:$HOME/.pki/nssdb         # importovat identitu
 ```
 
-**TPM.** Klíč se do úložiště tpm2-pkcs11 naimportuje jednou a pak ho chrání TPM počítače:
-
-```sh
-packaging/libresdat-tpm-import cnb.p12
-```
-
-Import potřebuje `tpm2-pkcs11`, `tpm2-pkcs11-tools` a členství ve skupině `tss`. Klíč je
-pak vázaný na konkrétní počítač: výměnu základní desky ani reset TPM nepřežije. Zálohu
-`.p12` proto uschovejte jinde.
+**TPM.** Token [tpm2-pkcs11](https://github.com/tpm2-software/tpm2-pkcs11) registrovaný
+v p11-kit použije LibreSDAT jako kteroukoli kartu. Klíč do něj importujte nástroji
+tpm2-pkcs11 (`tpm2_ptool`, balíček `tpm2-pkcs11-tools`, členství ve skupině `tss`);
+pomocný skript pro import LibreSDAT nedodává. Klíč je pak vázaný na konkrétní počítač:
+výměnu základní desky ani reset TPM nepřežije. Zálohu `.p12` proto uschovejte jinde.
 
 **Ruční nastavení** v `~/.config/libresdat/libresdat.properties`:
 
