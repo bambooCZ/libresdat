@@ -45,15 +45,54 @@ final class TestCertificates {
     }
 
     static Identity create(long serial, Instant notBefore, Instant notAfter, int keyUsage) throws Exception {
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
+        return build(serial, notBefore, notAfter, keyUsage, "RSA", null);
+    }
+
+    /** Platný certifikát RSA s rozšířením QCStatements, které obsahuje dané OID (bez dalších údajů). */
+    static Identity withQcStatements(long serial, String... statementOids) throws Exception {
+        org.bouncycastle.asn1.ASN1EncodableVector statements = new org.bouncycastle.asn1.ASN1EncodableVector();
+        for (String oid : statementOids) {
+            statements.add(new org.bouncycastle.asn1.x509.qualified.QCStatement(
+                    new org.bouncycastle.asn1.ASN1ObjectIdentifier(oid)));
+        }
+        byte[] value = new org.bouncycastle.asn1.DERSequence(statements).getEncoded();
+        return withRawQcStatements(serial, value);
+    }
+
+    /** Platný certifikát RSA, jehož rozšíření QCStatements má přesně tyto bajty (i poškozené). */
+    static Identity withRawQcStatements(long serial, byte[] value) throws Exception {
+        Instant now = Instant.now();
+        return build(serial, now.minus(Duration.ofDays(1)), now.plus(Duration.ofDays(365)),
+                KeyUsage.digitalSignature | KeyUsage.nonRepudiation, "RSA",
+                b -> b.addExtension(Extension.qCStatements, false, value));
+    }
+
+    /** Platný certifikát s klíčem EC (P-256). */
+    static Identity ec(long serial) throws Exception {
+        Instant now = Instant.now();
+        return build(serial, now.minus(Duration.ofDays(1)), now.plus(Duration.ofDays(365)),
+                KeyUsage.digitalSignature, "EC", null);
+    }
+
+    interface Extra {
+        void add(JcaX509v3CertificateBuilder builder) throws Exception;
+    }
+
+    private static Identity build(long serial, Instant notBefore, Instant notAfter, int keyUsage, String algorithm,
+            Extra extra) throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance(algorithm);
+        generator.initialize("EC".equals(algorithm) ? 256 : 2048);
         KeyPair keys = generator.generateKeyPair();
         X500Name name = new X500Name(SUBJECT);
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(name, BigInteger.valueOf(serial),
                 Date.from(notBefore), Date.from(notAfter), name, keys.getPublic());
         builder.addExtension(Extension.keyUsage, true, new KeyUsage(keyUsage));
+        if (extra != null) {
+            extra.add(builder);
+        }
+        String signature = "EC".equals(algorithm) ? "SHA256withECDSA" : "SHA256withRSA";
         X509Certificate cert = new JcaX509CertificateConverter().getCertificate(
-                builder.build(new JcaContentSignerBuilder("SHA256withRSA").build(keys.getPrivate())));
+                builder.build(new JcaContentSignerBuilder(signature).build(keys.getPrivate())));
         return new Identity(keys, cert);
     }
 
