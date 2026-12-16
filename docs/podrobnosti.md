@@ -180,6 +180,24 @@ zpřístupní jen [vývojové rozšíření](#sestavení-ze-zdrojů), a to jen n
 - Hesla a podepisovaná data se nezapisují do logu.
 - Rozšíření z release je podepsané Mozillou a Firefox jeho podpis ověřuje.
 
+**Co host o certifikátu ověřuje a co ne:**
+
+- Při každém podpisu ověří časovou platnost certifikátu a to, že použití klíče dovoluje
+  podpis, bez ohledu na to, co stránka žádá. Jinak podpis odmítne (kód 9010).
+- Údaje `QUALIFIED` a `QUALIFIED_ON_QSCD` i příznaky stránky „jen kvalifikované“
+  vyhodnocuje **jen podle rozšíření QCStatements v certifikátu** (ETSI EN 319 412-5):
+  kvalifikovaný = QcCompliance, v kvalifikovaném zařízení = QcCompliance a QcSSCD.
+  Poškozené nebo jiné QCStatements znamenají „ne“.
+- `CHECK_SHA256_SUPPORT` je 1 pro klíče RSA a EC, se kterými host podpis SHA-256 umí.
+- Požadavek stránky, který host neumí splnit (dvojice certifikátů I.CA, neznámý příznak),
+  odmítne (kód 9002), místo aby ho ignoroval.
+- **Neověřuje** důvěryhodnost vydavatele, odvolání certifikátu (CRL, OCSP), aktuální
+  kvalifikovaný status podle důvěryhodného seznamu EU ani registraci certifikátu v SDAT.
+  To ověřuje SDAT a za pravidla konkrétního výkazu odpovídá vykazující osoba.
+
+Stránka dostává ke kódům chyb jen pevné texty (`IcsxGetErrorMessage`), žádné texty výjimek
+ani cesty; podrobnosti jsou jen v místním logu. `GetOsVersion` vrací jen „Linux“.
+
 **Proti čemu nechrání: škodlivý program spuštěný pod vaším účtem.** Takový program
 může všechno, co můžete vy:
 

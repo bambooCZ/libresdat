@@ -13,6 +13,7 @@ import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -43,6 +44,9 @@ class HostSigningTest {
     private final FakePrompts prompts = new FakePrompts();
     private final List<JsonNode> messages = new ArrayList<>();
     private Host host;
+    /** Certifikát a příznaky stránky, se kterými test vybere identitu. */
+    private TestCertificates.Identity selected;
+    private int selectFlags = 0;
 
     @BeforeAll
     static void createIdentity() throws Exception {
@@ -55,7 +59,8 @@ class HostSigningTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         host = new Host(new NativeMessaging(new ByteArrayInputStream(HostHarness.frames(messages)), out),
                 Client.RELEASE, prompts, Duration.ofHours(1), () -> { });
-        host.certStore().selectFrom(TestCertificates.token(List.of(identity), directory), 0, null);
+        host.certStore().selectFrom(TestCertificates.token(List.of(selected != null ? selected : identity), directory),
+                selectFlags, null);
         host.run();
         return HostHarness.responses(out.toByteArray());
     }
@@ -181,5 +186,41 @@ class HostSigningTest {
         assertThrows(HostException.class, () -> idleHost.certStore().signer());
         toHost.close();
         running.join(5000);
+    }
+    /** P1-05: řetězec s předponou ID je vždy ID; neznámé ID se nepodepíše jako data. */
+    @Test
+    void unknownContentIdIsNotSigned() throws Exception {
+        prompts.confirm(true);
+        messages.add(call(1, "IcsxXadesSignDetached", "libresdat-content-99", "a.xml"));
+        JsonNode r = run().get(0);
+        assertEquals(HostException.NO_CONTENT, r.path("returnVal").asInt());
+        assertTrue(prompts.signingRequests.isEmpty(), "podpisová operace se vůbec nezavolala");
+    }
+
+    /** P1-05: base64 striktně, bez konců řádků a znaků navíc. */
+    @Test
+    void lenientBase64IsRejected() throws Exception {
+        prompts.confirm(true, true);
+        String wrapped = DATA_B64.substring(0, 20) + "\n" + DATA_B64.substring(20);
+        messages.add(call(1, "IcsxXadesSignDetached", wrapped, "a.xml"));
+        messages.add(call(2, "IcsxXadesSignDetached", DATA_B64 + "!", "a.xml"));
+        List<JsonNode> r = run();
+        assertEquals(HostException.BAD_PARAMS, r.get(0).path("returnVal").asInt());
+        assertEquals(HostException.BAD_PARAMS, r.get(1).path("returnVal").asInt());
+        assertTrue(prompts.signingRequests.isEmpty());
+    }
+
+    /** P1-06: příznak stránky IGNORE_TIME_VALIDITY prošlý certifikát nabídne, ale podepsat jím nejde. */
+    @Test
+    void pageFlagsCannotBypassCheckBeforeSigning() throws Exception {
+        Instant now = Instant.now();
+        selected = TestCertificates.create(20, now.minus(Duration.ofDays(30)), now.minus(Duration.ofDays(1)),
+                org.bouncycastle.asn1.x509.KeyUsage.digitalSignature);
+        selectFlags = 16;
+        prompts.confirm(true);
+        messages.add(call(1, "IcsxXadesSignDetached", DATA_B64, "a.xml"));
+        JsonNode r = run().get(0);
+        assertEquals(HostException.CERT_NOT_USABLE, r.path("returnVal").asInt());
+        assertTrue(prompts.signingRequests.isEmpty(), "na nepoužitelný certifikát se ani neptá");
     }
 }

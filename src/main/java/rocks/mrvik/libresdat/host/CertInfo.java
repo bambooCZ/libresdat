@@ -24,8 +24,10 @@ final class CertInfo {
     };
 
     private static final String OID_QC_STATEMENTS = "1.3.6.1.5.5.7.1.3";
-    /** DER kódování OID 0.4.0.1862.1.4 (QcSSCD – klíč v kvalifikovaném zařízení). */
-    private static final byte[] DER_QC_SSCD = {0x06, 0x06, 0x04, 0x00, (byte) 0x8E, 0x46, 0x01, 0x04};
+    /** QcCompliance (ETSI EN 319 412-5): certifikát vydaný jako kvalifikovaný. */
+    static final String QC_COMPLIANCE = "0.4.0.1862.1.1";
+    /** QcSSCD (ETSI EN 319 412-5): soukromý klíč v kvalifikovaném zařízení (QSCD). */
+    static final String QC_SSCD = "0.4.0.1862.1.4";
 
     private CertInfo() {
     }
@@ -85,15 +87,16 @@ final class CertInfo {
                 // Otisk (thumbprint) certifikátu, jak ho ukazují Windows: SHA-1 z DER, hex velkými.
                 return sha1Hex(cert);
             case "CHECK_SHA256_SUPPORT":
-                return "1";
+                return supportsSha256(cert) ? "1" : "0";
             case "IK_MPSV":
             case "ICA_CARD_NUMBER":
                 // Identifikátor MPSV a číslo karty I.CA nemáme odkud vzít.
                 return "";
+            // Jen podle údajů v certifikátu (QCStatements), ne podle důvěryhodného seznamu EU.
             case "QUALIFIED":
-                return cert.getExtensionValue(OID_QC_STATEMENTS) != null ? "1" : "0";
+                return isQualified(cert) ? "1" : "0";
             case "QUALIFIED_ON_QSCD":
-                return isQscd(cert) ? "1" : "0";
+                return isQualifiedOnQscd(cert) ? "1" : "0";
             default:
                 Log.warn("Neznámá položka certifikátu: " + Log.identifier(name));
                 return "";
@@ -115,21 +118,58 @@ final class CertInfo {
         return !now.before(cert.getNotBefore()) && !now.after(cert.getNotAfter());
     }
 
-    private static boolean isQscd(X509Certificate cert) {
+    /**
+     * Certifikát se dá použít k podpisu: je časově platný a použití klíče (je-li uvedené)
+     * dovoluje podpis. Kontroluje se při každém podpisu bez ohledu na příznaky stránky.
+     */
+    static void checkUsableForSigning(X509Certificate cert) throws HostException {
+        if (!isTimeValid(cert)) {
+            throw new HostException(HostException.CERT_NOT_USABLE, "Certifikát není časově platný", true);
+        }
+        boolean[] ku = cert.getKeyUsage();
+        if (ku != null && !(ku[0] || ku[1])) {
+            throw new HostException(HostException.CERT_NOT_USABLE, "Certifikát není určený k podpisu", true);
+        }
+    }
+
+    /** Typ klíče, se kterým host umí podpis SHA-256 (RSA, EC). */
+    static boolean supportsSha256(X509Certificate cert) {
+        String algorithm = cert.getPublicKey().getAlgorithm();
+        return "RSA".equals(algorithm) || "EC".equals(algorithm);
+    }
+
+    /** Certifikát se prohlašuje za kvalifikovaný (QcCompliance). */
+    static boolean isQualified(X509Certificate cert) {
+        return qcStatements(cert).contains(QC_COMPLIANCE);
+    }
+
+    /** Kvalifikovaný certifikát s klíčem v kvalifikovaném zařízení (QcCompliance a QcSSCD). */
+    static boolean isQualifiedOnQscd(X509Certificate cert) {
+        java.util.Set<String> statements = qcStatements(cert);
+        return statements.contains(QC_COMPLIANCE) && statements.contains(QC_SSCD);
+    }
+
+    /**
+     * OID jednotlivých QCStatements z rozšíření certifikátu (RFC 3739, ETSI EN 319 412-5).
+     * Chybějící nebo poškozené rozšíření dává prázdnou množinu, tedy „ne kvalifikovaný“.
+     */
+    static java.util.Set<String> qcStatements(X509Certificate cert) {
         byte[] ext = cert.getExtensionValue(OID_QC_STATEMENTS);
         if (ext == null) {
-            return false;
+            return java.util.Set.of();
         }
-        outer:
-        for (int i = 0; i <= ext.length - DER_QC_SSCD.length; i++) {
-            for (int j = 0; j < DER_QC_SSCD.length; j++) {
-                if (ext[i + j] != DER_QC_SSCD[j]) {
-                    continue outer;
-                }
+        try {
+            byte[] value = org.bouncycastle.asn1.ASN1OctetString.getInstance(ext).getOctets();
+            org.bouncycastle.asn1.ASN1Sequence sequence = org.bouncycastle.asn1.ASN1Sequence.getInstance(value);
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (org.bouncycastle.asn1.ASN1Encodable item : sequence) {
+                ids.add(org.bouncycastle.asn1.x509.qualified.QCStatement.getInstance(item).getStatementId().getId());
             }
-            return true;
+            return ids;
+        } catch (RuntimeException e) {
+            Log.warn("Rozšíření QCStatements v certifikátu nejde přečíst, bere se jako nekvalifikovaný");
+            return java.util.Set.of();
         }
-        return false;
     }
 
     /**

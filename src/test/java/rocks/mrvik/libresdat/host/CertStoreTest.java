@@ -120,4 +120,35 @@ class CertStoreTest {
         assertTrue(pemsShownToPage().isEmpty());
         assertThrows(HostException.class, () -> store.signer());
     }
+    /** P1-06: příznaky I.CA se vyhodnocují, neznámé se odmítnou. */
+    @Test
+    void qualifiedFlagsFilterByQcStatements() throws Exception {
+        TestCertificates.Identity qualified = TestCertificates.withQcStatements(201, CertInfo.QC_COMPLIANCE);
+        TestCertificates.Identity qscd = TestCertificates.withQcStatements(202, CertInfo.QC_COMPLIANCE, CertInfo.QC_SSCD);
+        SignatureTokenConnection three = TestCertificates.token(List.of(first, qualified, qscd), directory);
+
+        prompts.identityChoice = 0;
+        assertEquals(1, store.selectFrom(three, 4, null));
+        assertEquals(2, prompts.identityPrompts.get(0).size(), "QUALIFIED: kvalifikovaný a kvalifikovaný v QSCD");
+
+        store.close();
+        assertEquals(1, store.selectFrom(three, 32, null));
+        assertEquals(qscd.cert(), store.signer().cert(), "QSCD_QUALIFIED: jen kvalifikovaný v QSCD");
+        assertEquals(1, prompts.identityPrompts.size(), "jediný vyhovující, bez dotazu");
+    }
+
+    @Test
+    void unsupportedFlagsAreRejected() throws Exception {
+        for (int flags : new int[] {8, 1 | 8, 256, 1 << 20}) {
+            HostException e = assertThrows(HostException.class, () -> store.selectFrom(both, flags, null));
+            assertEquals(HostException.NOT_IMPLEMENTED, e.code(), "příznaky " + flags);
+        }
+        assertTrue(pemsShownToPage().isEmpty());
+    }
+
+    @Test
+    void knownHarmlessFlagsAreAccepted() throws Exception {
+        prompts.identityChoice = 0;
+        assertEquals(1, store.selectFrom(both, 1 | 64 | 128, null));
+    }
 }

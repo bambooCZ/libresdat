@@ -51,7 +51,6 @@ final class Host {
     private String origin;
     private final CertStore certStore;
     private final ContentStore contents = new ContentStore();
-    private final Map<Integer, String> errorMessages = new HashMap<>();
 
     Host(NativeMessaging channel, Client client) {
         this(channel, client, Prompts.DIALOGS, IDLE, () -> System.exit(0));
@@ -130,11 +129,10 @@ final class Host {
         return true;
     }
 
-    /** Zavře zdroje certifikátů a zapomene výběr, data stránky i texty chyb. */
+    /** Zavře zdroje certifikátů a zapomene výběr a data stránky. */
     private void forget() {
         certStore.close();
         contents.clear();
-        errorMessages.clear();
     }
 
     private void watchIdle() {
@@ -215,19 +213,15 @@ final class Host {
             dispatch(name, in, out);
         } catch (HostException e) {
             code = e.code();
-            errorMessages.put(code, e.getMessage());
             if (!e.expected() && e.getCause() != null) {
                 Log.error("Obsluha volání selhala", e.getCause());
             }
         } catch (RuntimeException e) {
             code = HostException.GENERAL;
-            errorMessages.put(code, "Neočekávaná chyba: " + e);
             Log.error("Obsluha volání selhala neočekávanou chybou", e);
         } catch (Dialogs.Unavailable | LinkageError e) {
             // LinkageError: chybí swt.jar nebo jeho nativní knihovny, třída Dialogs se nenačetla.
-            code = HostException.GENERAL;
-            String message = e instanceof Dialogs.Unavailable ? e.getMessage() : Dialogs.Unavailable.message(e);
-            errorMessages.put(code, message);
+            code = HostException.DIALOG_UNAVAILABLE;
             Log.error("Dialog LibreSDAT není dostupný", e);
         }
 
@@ -270,14 +264,15 @@ final class Host {
                 out.add(Version.VERSION);
                 return;
             case "GetOsVersion":
-                out.add("Linux " + System.getProperty("os.version"));
+                // Jen to, že jde o Linux; verze jádra stránce nic nedává.
+                out.add("Linux");
                 return;
             case "IcsxGetAbout":
                 out.add("LibreSDAT " + Version.VERSION);
                 return;
             case "IcsxGetErrorMessage":
             case "GetHostErrorString":
-                out.add(errorMessage(in.path(0).asInt()));
+                out.add(HostException.publicText(in.path(0).asInt()));
                 return;
 
             // --- certifikáty ---
@@ -324,6 +319,7 @@ final class Host {
             // --- podpis ---
             case "IcsxXadesSignDetached": {
                 CertStore.Entry signer = certStore.signer();
+                CertInfo.checkUsableForSigning(signer.cert());
                 // Nová kopie dat: dialog ukazuje otisk a ukládá přesně ty bajty, které se podepíší.
                 byte[] data = contents.resolve(in.path(0).asText());
                 String document = Signer.documentName(in.path(1).asText(""));
@@ -356,11 +352,6 @@ final class Host {
         return node.isMissingNode() || node.isNull() ? 0 : node.asInt();
     }
 
-    private String errorMessage(int code) {
-        String msg = errorMessages.get(code);
-        return msg != null ? msg : "Chyba LibreSDAT č. " + code;
-    }
-
     private void sendResponse(JsonNode id, ObjectNode call) throws IOException {
         byte[] json = channel.mapper().writeValueAsBytes(call);
         String b64 = Base64.getEncoder().encodeToString(json);
@@ -378,11 +369,14 @@ final class Host {
 
     /** Úložiště dat nahraných stránkou (IcsxContentLoad*). Data se drží jen v paměti. */
     static final class ContentStore {
+        /** Předpona ID uloženého obsahu; řetězec s ní je vždy ID, nikdy data. */
+        static final String ID_PREFIX = "libresdat-content-";
+
         private final Map<String, StringBuilder> items = new HashMap<>();
         private int counter;
 
         String load(String base64) {
-            String id = "libresdat-content-" + (++counter);
+            String id = ID_PREFIX + (++counter);
             items.put(id, new StringBuilder(base64));
             return id;
         }
@@ -414,10 +408,18 @@ final class Host {
 
         /** Parametr „contentIdOrBase64“: buď ID dříve nahraného obsahu, nebo přímo base64 data. */
         byte[] resolve(String idOrBase64) throws HostException {
-            StringBuilder sb = items.get(idOrBase64);
-            String b64 = sb != null ? sb.toString() : idOrBase64;
+            String b64 = idOrBase64;
+            if (idOrBase64.startsWith(ID_PREFIX)) {
+                // Neznámé ID se nesmí podepsat jako data (vypadá jako platné base64).
+                StringBuilder sb = items.get(idOrBase64);
+                if (sb == null) {
+                    throw new HostException(HostException.NO_CONTENT, "Neznámý obsah", true);
+                }
+                b64 = sb.toString();
+            }
             try {
-                return Base64.getMimeDecoder().decode(b64.getBytes(StandardCharsets.US_ASCII));
+                // Striktní base64: bez konců řádků a jiných znaků navíc.
+                return Base64.getDecoder().decode(b64.getBytes(StandardCharsets.US_ASCII));
             } catch (IllegalArgumentException e) {
                 throw new HostException(HostException.BAD_PARAMS, "Data k podpisu nejsou platné base64", e);
             }

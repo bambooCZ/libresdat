@@ -37,7 +37,26 @@ final class CertStore {
     // Příznaky CERTLOAD_* z ICAClientSign.js
     private static final int SIGNING = 1;
     private static final int ENCIPHERMENT = 2;
+    private static final int QUALIFIED = 4;
+    /** Dvojice certifikátů na kartě I.CA; LibreSDAT ji nezná, požadavek odmítne. */
+    private static final int TWINS_QUALIFIED = 8;
     private static final int IGNORE_TIME_VALIDITY = 16;
+    private static final int QSCD_QUALIFIED = 32;
+    private static final int SHA256_SUPPORTED = 64;
+    /** Klíčenka macOS: na Linuxu nemá význam, ignoruje se. */
+    private static final int KEYCHAIN_SUPPORTED = 128;
+    private static final int KNOWN_FLAGS = SIGNING | ENCIPHERMENT | QUALIFIED | IGNORE_TIME_VALIDITY
+            | QSCD_QUALIFIED | SHA256_SUPPORTED | KEYCHAIN_SUPPORTED;
+
+    /**
+     * Požadavek stránky, který LibreSDAT neumí splnit (neznámý příznak, dvojice I.CA), se
+     * odmítne, místo aby se tiše ignoroval.
+     */
+    static void checkFlags(int flags) throws HostException {
+        if ((flags & ~KNOWN_FLAGS) != 0 || (flags & TWINS_QUALIFIED) != 0) {
+            throw new HostException(HostException.NOT_IMPLEMENTED, "Nepodporovaný požadavek na certifikát", true);
+        }
+    }
 
     record Entry(SignatureTokenConnection token, DSSPrivateKeyEntry key, X509Certificate cert, String pem) {
     }
@@ -60,6 +79,8 @@ final class CertStore {
         // Starý výběr zahodit dřív, než se cokoli zkusí: při chybě nebo zrušení nezůstane nic.
         current = List.of();
         signer = null;
+        Log.info("Příznaky výběru certifikátů: " + flags);
+        checkFlags(flags);
         if (chosen == null || (cardOnly && chosen.type() != Config.Type.PKCS11)) {
             chosen = null;
             identity = null;
@@ -81,6 +102,7 @@ final class CertStore {
     int selectFrom(SignatureTokenConnection token, int flags, Set<BigInteger> serials) throws HostException {
         current = List.of();
         signer = null;
+        checkFlags(flags);
         List<Entry> found = new ArrayList<>();
         for (DSSPrivateKeyEntry key : token.getKeys()) {
             X509Certificate cert = key.getCertificate().getCertificate();
@@ -269,7 +291,16 @@ final class CertStore {
         if ((flags & ENCIPHERMENT) != 0 && ku != null && !(ku[2] || ku[3])) {
             return false;
         }
-        // Příznaky „kvalifikovaný“ záměrně nevyhodnocujeme: SDAT přijímá i komerční certifikáty.
+        // Kvalifikace jen podle QCStatements v certifikátu, ne podle důvěryhodného seznamu EU.
+        if ((flags & QUALIFIED) != 0 && !CertInfo.isQualified(cert)) {
+            return false;
+        }
+        if ((flags & QSCD_QUALIFIED) != 0 && !CertInfo.isQualifiedOnQscd(cert)) {
+            return false;
+        }
+        if ((flags & SHA256_SUPPORTED) != 0 && !CertInfo.supportsSha256(cert)) {
+            return false;
+        }
         return true;
     }
 
