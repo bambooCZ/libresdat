@@ -54,7 +54,8 @@ zipu. LibreSDAT 0.1.8 a starší v `about:addons` odinstalujte, nové vydání h
 
 ## Certifikáty
 
-Při podpisu se LibreSDAT zeptá, který certifikát použít. Sám najde:
+Při podpisu se LibreSDAT zeptá, odkud certifikát vzít, a když je jich tam víc, který
+z nich. Stránka uvidí jen ten vybraný. Sám najde:
 
 - **čipové karty a tokeny** (ProID, OpenSC…),
 - **certifikáty importované ve Firefoxu nebo Thunderbirdu**,
@@ -70,6 +71,12 @@ Další zdroje (TPM, sdílené úložiště NSS, ruční nastavení) popisují
 ## Bezpečnost
 
 - Podepisovat jde jen na stránkách SDAT. Jiné weby se k vašemu certifikátu nedostanou.
+- **Každý podpis potvrzujete v okně LibreSDAT.** Okno ukáže, která stránka o podpis žádá,
+  zda jde o testovací, nebo ostré SDAT, kterým certifikátem se podepíše a otisk (SHA-256)
+  podepisovaných dat. Tlačítkem *Uložit přesná data…* si data uložíte a můžete je porovnat
+  se svými podklady. Bez vašeho potvrzení podpis nevznikne a souhlas platí jen pro jeden podpis.
+- Po 10 minutách nečinnosti nebo po zavření stránky LibreSDAT certifikát a data zapomene;
+  příště se znovu zeptá na zdroj a heslo nebo PIN.
 - Heslo nebo PIN zadáváte vždy v okně LibreSDAT, nikdy přímo na webové stránce.
 - LibreSDAT podepíše výkaz na vašem počítači. Odesíláte ho přímo v SDAT.
 - **Před virem nebo jiným škodlivým programem ve vašem počítači vás LibreSDAT neochrání.**

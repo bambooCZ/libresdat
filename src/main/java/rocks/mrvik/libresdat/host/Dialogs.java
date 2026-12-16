@@ -13,8 +13,11 @@ import org.eclipse.swt.widgets.MessageBox;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 import java.util.function.Function;
 
@@ -276,6 +279,147 @@ final class Dialogs {
             runModal(shell, labels.isEmpty() && addFile != null ? addFile : list);
             return result[0];
         });
+    }
+
+    /**
+     * Výběr jednoho certifikátu z úložiště, které jich má víc. Stránka pak dostane jen ten
+     * vybraný. Vrací index, nebo -1 při zrušení.
+     */
+    static int chooseIdentity(List<X509Certificate> certificates) {
+        List<String> labels = new ArrayList<>();
+        for (X509Certificate c : certificates) {
+            labels.add(CertInfo.valueByName(c, "CN")
+                    + "  —  vydal " + CertInfo.commonName(c.getIssuerX500Principal().getName())
+                    + "  —  platný do " + CertInfo.valueByName(c, "NOTAFTER").substring(0, 10)
+                    + "  —  sériové číslo " + CertInfo.valueByName(c, "SN_HEX"));
+        }
+        Choice choice = chooseSource("V úložišti je víc certifikátů. Kterým chcete podepisovat?\n"
+                + "Stránka uvidí jen ten vybraný.", labels, false, i -> false, i -> { });
+        return choice == null ? -1 : choice.index();
+    }
+
+    /**
+     * Potvrzení jednoho podpisu. Ukáže, kdo žádá (původ a prostředí), čím se podepíše
+     * (subjekt, vydavatel, otisk certifikátu) a co (název ze stránky, velikost, SHA-256 dat).
+     * „Uložit přesná data…“ uloží přesně ty bajty, které se podepíší, do souboru zvoleného
+     * uživatelem; existující soubor přepíše jen po potvrzení. Výchozí volba (Enter, Esc,
+     * zavření okna) je Zrušit. Vrací true jen po stisku „Podepsat“.
+     */
+    static boolean confirmSignature(SigningRequest request) {
+        return withDisplay(d -> {
+            Shell shell = newShell(d);
+            shell.setLayout(grid(2));
+            boolean production = "PRODUKCE".equals(request.environment());
+
+            wide(shell, "Stránka žádá o elektronický podpis. Podepište jen data, která jste sami připravili.");
+            X509Certificate cert = request.cert();
+            row(shell, "Stránka:", request.origin());
+            Label env = row(shell, "Prostředí:", production ? "PRODUKCE (ostré podání)" : "TEST");
+            if (production) {
+                env.setForeground(d.getSystemColor(SWT.COLOR_RED));
+            }
+            row(shell, "Podepisující:", CertInfo.valueByName(cert, "CN"));
+            row(shell, "Certifikát:", CertInfo.readableName(cert.getSubjectX500Principal()));
+            row(shell, "Vydavatel:", CertInfo.readableName(cert.getIssuerX500Principal()));
+            copyable(shell, "Otisk certifikátu\n(SHA-256):", twoLines(request.certSha256()));
+            row(shell, "Dokument:", request.displayName().isEmpty() ? "(bez názvu)" : request.displayName());
+            wide(shell, "Název dodala stránka, LibreSDAT ho neověřuje. Obsah ověříte jen tak, že data"
+                    + " uložíte a porovnáte se svými podklady.");
+            row(shell, "Velikost:", String.format(Locale.ROOT, "%,d B", request.data().length).replace(',', ' '));
+            copyable(shell, "SHA-256 dat:", twoLines(request.dataSha256()));
+
+            boolean[] confirmed = {false};
+            Composite row = new Composite(shell, SWT.NONE);
+            row.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+            GridLayout rowLayout = new GridLayout(2, false);
+            rowLayout.marginWidth = 0;
+            rowLayout.marginHeight = 0;
+            row.setLayout(rowLayout);
+            Button save = new Button(row, SWT.PUSH);
+            save.setText("Uložit přesná data…");
+            save.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false));
+            Composite buttons = new Composite(row, SWT.NONE);
+            buttons.setLayoutData(new GridData(SWT.END, SWT.CENTER, true, false));
+            GridLayout buttonsLayout = new GridLayout(2, true);
+            buttonsLayout.marginWidth = 0;
+            buttonsLayout.marginHeight = 0;
+            buttons.setLayout(buttonsLayout);
+            Button cancel = button(buttons, "Zrušit");
+            Button sign = button(buttons, "Podepsat");
+
+            save.addListener(SWT.Selection, e -> saveData(shell, request));
+            cancel.addListener(SWT.Selection, e -> shell.close());
+            sign.addListener(SWT.Selection, e -> {
+                confirmed[0] = true;
+                shell.close();
+            });
+            shell.setDefaultButton(cancel);
+            runModal(shell, cancel);
+            return confirmed[0];
+        });
+    }
+
+    /** Uloží přesná data k podpisu do souboru, který vybere uživatel. */
+    private static void saveData(Shell parent, SigningRequest request) {
+        FileDialog fd = new FileDialog(parent, SWT.SAVE);
+        fd.setText("Uložit data k podpisu");
+        fd.setFilterPath(System.getProperty("user.home"));
+        fd.setFileName(request.suggestedFileName());
+        fd.setOverwrite(true); // existující soubor jen po potvrzení
+        String file = fd.open();
+        if (file == null) {
+            return;
+        }
+        try {
+            Files.write(Path.of(file), request.data());
+            Log.info("Data k podpisu uložena do souboru (" + request.data().length + " B)");
+            messageBox(parent.getDisplay(), SWT.ICON_INFORMATION | SWT.OK,
+                    "Data uložena (" + request.data().length + " B).\nSHA-256: " + request.dataSha256());
+        } catch (java.io.IOException | RuntimeException e) {
+            Log.error("Data k podpisu nejde uložit", e);
+            messageBox(parent.getDisplay(), SWT.ICON_ERROR | SWT.OK, "Data se nepodařilo uložit.");
+        }
+    }
+
+    /** Text přes oba sloupce mřížky. */
+    private static void wide(Shell shell, String text) {
+        Label label = new Label(shell, SWT.WRAP);
+        label.setText(text);
+        GridData data = new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1);
+        data.widthHint = 620;
+        label.setLayoutData(data);
+    }
+
+    private static Label row(Shell shell, String key, String value) {
+        Label k = new Label(shell, SWT.NONE);
+        k.setText(key);
+        k.setLayoutData(new GridData(SWT.BEGINNING, SWT.BEGINNING, false, false));
+        Label v = new Label(shell, SWT.WRAP);
+        v.setText(value.replace("&", "&&")); // & by SWT bralo jako mnemotechnickou zkratku
+        GridData data = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        data.widthHint = 480;
+        v.setLayoutData(data);
+        return v;
+    }
+
+    /** Hodnota, kterou jde označit a zkopírovat (otisky), písmem s pevnou šířkou. */
+    private static void copyable(Shell shell, String key, String value) {
+        Label k = new Label(shell, SWT.WRAP);
+        k.setText(key);
+        k.setLayoutData(new GridData(SWT.BEGINNING, SWT.BEGINNING, false, false));
+        Text v = new Text(shell, SWT.READ_ONLY | SWT.MULTI);
+        v.setText(value);
+        org.eclipse.swt.graphics.FontData base = shell.getDisplay().getSystemFont().getFontData()[0];
+        org.eclipse.swt.graphics.Font mono = new org.eclipse.swt.graphics.Font(shell.getDisplay(),
+                "Monospace", base.getHeight(), SWT.NORMAL);
+        v.setFont(mono);
+        v.addListener(SWT.Dispose, e -> mono.dispose());
+        v.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+    }
+
+    /** 32 bajtů otisku (95 znaků „AB CD …“) na dva řádky po 16 bajtech. */
+    private static String twoLines(String hex) {
+        return hex.substring(0, 47) + "\n" + hex.substring(48);
     }
 
     /** Nativní výběr souboru .p12/.pfx, null při zrušení. */

@@ -57,16 +57,28 @@ final class TestCertificates {
         return new Identity(keys, cert);
     }
 
-    /** Uloží identitu do souboru PKCS#12 s heslem {@link #PASSWORD}. */
+    /** Uloží identity do souboru PKCS#12 s heslem {@link #PASSWORD}. */
     static Path pkcs12(Identity identity, Path directory) throws Exception {
+        return pkcs12(java.util.List.of(identity), directory);
+    }
+
+    static Path pkcs12(java.util.List<Identity> identities, Path directory) throws Exception {
         KeyStore store = KeyStore.getInstance("PKCS12");
         store.load(null, null);
-        store.setKeyEntry("test", identity.keys().getPrivate(), PASSWORD, new Certificate[] {identity.cert()});
+        for (int i = 0; i < identities.size(); i++) {
+            Identity identity = identities.get(i);
+            store.setKeyEntry("test" + i, identity.keys().getPrivate(), PASSWORD, new Certificate[] {identity.cert()});
+        }
         Path file = Files.createTempFile(directory, "test", ".p12");
         try (OutputStream out = Files.newOutputStream(file)) {
             store.store(out, PASSWORD);
         }
         return file;
+    }
+
+    /** Zdroj certifikátů (soubor PKCS#12) s danými identitami, otevřený jako v CertStore. */
+    static Pkcs12SignatureToken token(java.util.List<Identity> identities, Path directory) throws Exception {
+        return new Pkcs12SignatureToken(pkcs12(identities, directory).toFile(), new KeyStore.PasswordProtection(PASSWORD));
     }
 
     /** Podepisující identita tak, jak ji vrací CertStore. */

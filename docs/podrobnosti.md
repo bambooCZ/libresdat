@@ -168,7 +168,15 @@ zpřístupní jen [vývojové rozšíření](#sestavení-ze-zdrojů), a to jen n
   Hostu jdou jen operace, které obsluhuje.
 - Rozšíření nemá oprávnění ke cookies a nic neodesílá mimo počítač. Data jdou jen
   do lokálního hostu, zprávu do SDAT odesílá stránka.
-- Certifikát se vybírá a heslo nebo PIN zadává v dialogu hostu, ne na stránce.
+- Certifikát se vybírá a heslo nebo PIN zadává v dialogu hostu, ne na stránce. Stránka
+  dostane jen certifikát, který uživatel vybral.
+- Každý podpis potvrzuje uživatel v dialogu hostu: původ stránky, prostředí (TEST nebo
+  PRODUKCE), subjekt, vydavatel a otisk certifikátu, název dokumentu ze stránky, velikost
+  a SHA-256 dat. *Uložit přesná data…* uloží přesně bajty, které se podepíší. Výchozí volba
+  je Zrušit, souhlas platí pro jeden podpis a nepamatuje se. Host neověřuje, co data
+  znamenají; to může jen uživatel porovnáním s podklady.
+- `IcsxFinalizeLibrary`, konec spojení a 10 minut nečinnosti zavřou karty a soubory
+  a zapomenou výběr, data stránky i texty chyb.
 - Hesla a podepisovaná data se nezapisují do logu.
 - Rozšíření z release je podepsané Mozillou a Firefox jeho podpis ověřuje.
 
