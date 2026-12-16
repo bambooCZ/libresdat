@@ -59,9 +59,10 @@ class CertStoreTest {
         assertEquals(List.of(chosen), pemsShownToPage());
         assertEquals(chosen, store.pemAt(0));
         assertThrows(HostException.class, () -> store.pemAt(1));
+        assertEquals(second.cert(), store.signer().cert());
         assertThrows(HostException.class, () -> store.selectSigner(CertInfo.toPem(first.cert())),
                 "nevybraný certifikát nejde nastavit ani podle PEM");
-        assertEquals(second.cert(), store.signer().cert());
+        assertThrows(HostException.class, () -> store.signer(), "po nepodařeném nastavení se nepodepisuje");
     }
 
     @Test
@@ -86,13 +87,46 @@ class CertStoreTest {
     }
 
     @Test
-    void filterExcludingTheChoiceDropsIt() throws Exception {
+    void filterExcludingTheChoiceAsksAgain() throws Exception {
         prompts.identityChoice = 1;
         store.selectFrom(both, 0, null);
+        // Stránka pošle filtr, kterým projde jen nevybraný certifikát: nesmí ho dostat bez dotazu.
         Set<BigInteger> onlyFirst = Set.of(first.cert().getSerialNumber());
-        assertEquals(1, store.selectFrom(both, 0, onlyFirst));
-        assertEquals(first.cert(), store.signer().cert(), "starý výběr neprošel filtrem, nepokračuje se s ním");
-        assertEquals(List.of(CertInfo.toPem(first.cert())), pemsShownToPage());
+        prompts.identityChoice = -1;
+        HostException e = assertThrows(HostException.class, () -> store.selectFrom(both, 0, onlyFirst));
+        assertEquals(HostException.CANCELLED, e.code());
+        assertEquals(2, prompts.identityPrompts.size(), "uživatel se ptá znovu");
+        assertEquals(List.of(first.cert()), prompts.identityPrompts.get(1));
+        assertTrue(pemsShownToPage().isEmpty(), "bez souhlasu stránka nic nedostane");
+        assertThrows(HostException.class, () -> store.signer(), "starý výběr neprošel filtrem, nepokračuje se s ním");
+    }
+
+    /** P1-04: filtr stránky, který zúží výběr na jeden certifikát, nenahrazuje výběr uživatelem. */
+    @Test
+    void pageFilterNarrowingToOneStillAsks() throws Exception {
+        prompts.identityChoice = 0;
+        Set<BigInteger> onlySecond = Set.of(second.cert().getSerialNumber());
+        assertEquals(1, store.selectFrom(both, 0, onlySecond));
+        assertEquals(1, prompts.identityPrompts.size(), "zdroj má dvě identity, uživatel potvrzuje");
+        assertEquals(List.of(second.cert()), prompts.identityPrompts.get(0));
+        assertEquals(second.cert(), store.signer().cert());
+    }
+
+    /** P1-04: po neúspěšném nastavení podepisujícího se nepokračuje s dřívějším. */
+    @Test
+    void failedSignerSelectionDoesNotKeepPreviousSigner() throws Exception {
+        prompts.identityChoice = 1;
+        store.selectFrom(both, 0, null);
+        store.selectSigner(CertInfo.toPem(second.cert()));
+        assertEquals(second.cert(), store.signer().cert());
+
+        assertThrows(HostException.class, () -> store.selectSigner(CertInfo.toPem(first.cert())));
+        assertThrows(HostException.class, () -> store.signer(), "nepodařené nastavení zruší předchozí");
+        assertThrows(HostException.class, () -> store.selectSigner("nesmysl"));
+        assertThrows(HostException.class, () -> store.signer(), "ani neplatný PEM nenechá předchozí platit");
+
+        store.selectSigner(CertInfo.toPem(second.cert()));
+        assertEquals(second.cert(), store.signer().cert(), "platné nastavení zase funguje");
     }
 
     @Test
@@ -134,7 +168,8 @@ class CertStoreTest {
         store.close();
         assertEquals(1, store.selectFrom(three, 32, null));
         assertEquals(qscd.cert(), store.signer().cert(), "QSCD_QUALIFIED: jen kvalifikovaný v QSCD");
-        assertEquals(1, prompts.identityPrompts.size(), "jediný vyhovující, bez dotazu");
+        assertEquals(2, prompts.identityPrompts.size(), "zúžení filtrem stránky na jeden: i tak dotaz");
+        assertEquals(List.of(qscd.cert()), prompts.identityPrompts.get(1));
     }
 
     @Test

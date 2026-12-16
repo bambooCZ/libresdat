@@ -177,8 +177,9 @@ function servePage(page, origin, early) {
       return;
     }
     if (m.hostVersion !== VERSION || m.ok !== true) {
-      fail("rozšíření (" + VERSION + ") a nativní aplikace (" + m.hostVersion + ") nejsou ze stejného"
-        + " vydání; nainstalujte obě části znovu z jednoho libresdat.zip");
+      console.error("LibreSDAT: verze rozšíření " + VERSION + ", verze nativní aplikace " + m.hostVersion);
+      fail("rozšíření a nativní aplikace nejsou ze stejného vydání; nainstalujte obě části znovu"
+        + " z jednoho libresdat.zip");
       return;
     }
     ready = true;
@@ -201,7 +202,8 @@ function servePage(page, origin, early) {
       clearTimeout(helloTimer);
       if (err && !failed) {
         console.error("LibreSDAT: nativní host:", err);
-        send(errorMessage(ERR_HOST_UNAVAILABLE, "nativní aplikace není dostupná (" + err + ")"));
+        // Text chyby od Firefoxu jen do konzole rozšíření; stránka dostane pevný text.
+        send(errorMessage(ERR_HOST_UNAVAILABLE, "nativní aplikace není dostupná; je LibreSDAT nainstalovaný (install.sh)?"));
       }
     });
     native.postMessage({ type: "libresdat-hello", origin, extensionVersion: VERSION });
