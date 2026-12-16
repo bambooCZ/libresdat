@@ -278,6 +278,9 @@ s ním mohl nanejvýš podepisovat přímo na tomto počítači.
 `navigator.*` a stránky nedostanou podpisové rozhraní. Při instalaci se otevře stránka
 `welcome.html`, která vysvětlí změnu identifikace prohlížeče a nabídne *Zapnout*. Teprve
 pak rozšíření zaregistruje content script pro SDAT a pravidlo pro hlavičku `User-Agent`.
+Pravidlo je trvalé (dynamické pravidlo `declarativeNetRequest`), takže platí hned od startu
+prohlížeče, i pro obnovenou kartu SDAT. Verzi Chromu v identifikaci odvozuje rozšíření
+z data podle tabulky vydání v `sdat_ua.js`, bez síťového dotazu; při každém startu ji obnoví.
 *Vypnout* obojí odebere a ukončí otevřená spojení se stránkami. Zapnutí či vypnutí během
 přihlášení v SDAT mění identifikaci prohlížeče uprostřed relace a SDAT pak první načtení
 odmítne chybou 403 a relaci zruší. Okénko u tlačítka proto po přepnutí kartu SDAT

@@ -19,7 +19,7 @@ const s = load();
 
 /** Náhrada API prohlížeče se stavem, jaký by viděl Firefox. */
 function fakeBrowser(stored = {}) {
-  const state = { scripts: new Map(), rules: new Map(), stored: { ...stored } };
+  const state = { scripts: new Map(), rules: new Map(), sessionRules: new Map(), stored: { ...stored } };
   return {
     state,
     storage: { local: { get: async (key) => (key in state.stored ? { [key]: state.stored[key] } : {}) } },
@@ -32,9 +32,13 @@ function fakeBrowser(stored = {}) {
       unregisterContentScripts: async ({ ids }) => ids.forEach((id) => state.scripts.delete(id)),
     },
     declarativeNetRequest: {
-      updateSessionRules: async ({ removeRuleIds = [], addRules = [] }) => {
+      updateDynamicRules: async ({ removeRuleIds = [], addRules = [] }) => {
         removeRuleIds.forEach((id) => state.rules.delete(id));
         addRules.forEach((r) => state.rules.set(r.id, r));
+      },
+      updateSessionRules: async ({ removeRuleIds = [], addRules = [] }) => {
+        removeRuleIds.forEach((id) => state.sessionRules.delete(id));
+        addRules.forEach((r) => state.sessionRules.set(r.id, r));
       },
     },
   };
@@ -100,4 +104,20 @@ test("oznámení o vypnuté podpoře je krátké a bez technických podrobností
   assert.match(n.title, /vypnutý/);
   assert.ok(n.message.length < 140, "systémová oznámení text zkracují");
   assert.doesNotMatch(n.message, /User-Agent|403/);
+});
+
+test("pravidlo pro hlavičky je dynamické (platí hned od startu), ne vázané na relaci", async () => {
+  const api = fakeBrowser();
+  await apply(api, true);
+  assert.equal(api.state.rules.size, 1);
+  assert.equal(api.state.sessionRules.size, 0);
+});
+
+test("pravidlo relace ze starší verze se odebere při zapnutí i vypnutí", async () => {
+  for (const enabled of [true, false]) {
+    const api = fakeBrowser();
+    api.state.sessionRules.set(1, { id: 1 });
+    await apply(api, enabled);
+    assert.equal(api.state.sessionRules.size, 0, "enabled=" + enabled);
+  }
 });
