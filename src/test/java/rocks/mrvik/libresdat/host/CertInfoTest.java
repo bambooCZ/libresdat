@@ -85,4 +85,17 @@ class CertInfoTest {
         assertEquals("0", CertInfo.valueByName(cert, "QUALIFIED"));
         assertEquals("0", CertInfo.valueByName(cert, "QUALIFIED_ON_QSCD"));
     }
+    /** Atributy kvalifikovaných certifikátů podle jména, ne jako OID s hex hodnotou. */
+    @Test
+    void readableNameDecodesQualifiedCertificateAttributes() throws Exception {
+        javax.security.auth.x500.X500Principal p = new javax.security.auth.x500.X500Principal(
+                "SERIALNUMBER=ICA - 10753990, OID.2.5.4.97=NTRCZ-06678815, SURNAME=Mrvík, GIVENNAME=Jan, "
+                + "O=\"První certifikační autorita, a.s.\", CN=Jan Mrvík, C=CZ");
+        String shown = CertInfo.readableName(p);
+        assertTrue(shown.contains("SERIALNUMBER=ICA - 10753990"), shown);
+        assertTrue(shown.contains("organizationIdentifier=NTRCZ-06678815"), shown);
+        assertTrue(shown.contains("SURNAME=Mrvík"), shown);
+        assertTrue(shown.contains("O=První certifikační autorita, a.s."), shown);
+        assertTrue(!shown.contains("#"), "žádné hex hodnoty: " + shown);
+    }
 }

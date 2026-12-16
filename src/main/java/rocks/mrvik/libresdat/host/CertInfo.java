@@ -132,6 +132,30 @@ final class CertInfo {
         return false;
     }
 
+    /**
+     * DN pro člověka: atributy podle jména i tam, kde je Java vypisuje jako OID s hex
+     * hodnotou (sériové číslo, IČ, jméno a příjmení v kvalifikovaných certifikátech).
+     */
+    static String readableName(javax.security.auth.x500.X500Principal principal) {
+        try {
+            org.bouncycastle.asn1.x500.X500Name name =
+                    org.bouncycastle.asn1.x500.X500Name.getInstance(principal.getEncoded());
+            java.util.StringJoiner joined = new java.util.StringJoiner(", ");
+            for (org.bouncycastle.asn1.x500.RDN rdn : name.getRDNs()) {
+                for (org.bouncycastle.asn1.x500.AttributeTypeAndValue atv : rdn.getTypesAndValues()) {
+                    String key = org.bouncycastle.asn1.x500.style.BCStyle.INSTANCE.oidToDisplayName(atv.getType());
+                    String value = atv.getValue() instanceof org.bouncycastle.asn1.ASN1String text
+                            ? text.getString()
+                            : org.bouncycastle.asn1.x500.style.IETFUtils.valueToString(atv.getValue());
+                    joined.add((key != null ? key : atv.getType().getId()) + "=" + value);
+                }
+            }
+            return joined.toString();
+        } catch (RuntimeException e) {
+            return principal.getName();
+        }
+    }
+
     /** Hodnota CN z DN, nebo celé DN, když CN nemá. */
     static String commonName(String dn) {
         String cn = rdn(dn, "CN");

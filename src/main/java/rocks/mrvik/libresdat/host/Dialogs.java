@@ -319,8 +319,8 @@ final class Dialogs {
                 env.setForeground(d.getSystemColor(SWT.COLOR_RED));
             }
             row(shell, "Podepisující:", CertInfo.valueByName(cert, "CN"));
-            row(shell, "Certifikát:", cert.getSubjectX500Principal().getName());
-            row(shell, "Vydavatel:", cert.getIssuerX500Principal().getName());
+            row(shell, "Certifikát:", CertInfo.readableName(cert.getSubjectX500Principal()));
+            row(shell, "Vydavatel:", CertInfo.readableName(cert.getIssuerX500Principal()));
             copyable(shell, "Otisk certifikátu\n(SHA-256):", twoLines(request.certSha256()));
             row(shell, "Dokument:", request.displayName().isEmpty() ? "(bez názvu)" : request.displayName());
             wide(shell, "Název dodala stránka, LibreSDAT ho neověřuje. Obsah ověříte jen tak, že data"
