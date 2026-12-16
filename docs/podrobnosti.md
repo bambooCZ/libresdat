@@ -116,7 +116,8 @@ oprávněními:
    na AMO přesně prověřené nepodepsané XPI.
 3. **Vydání** (bez tajemství AMO): `tools/compare-xpi.sh` ověří, že se podepsané XPI od
    prověřeného liší jen podpisem Mozilly; pak ZIP, kontrola licencí, `SHA256SUMS`,
-   atestace původu a GitHub Release.
+   atestace původu a GitHub Release. Ve výchozím stavu (volba *draft*) jako neveřejný
+   koncept, který se po kontrole zveřejní na GitHubu (*Publish release*).
 
 Verze SWT je jen v `pom.xml` (`swt.version`); release přibalí SWT z `target/swt/` jako
 `.swt/`.
