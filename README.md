@@ -49,7 +49,8 @@ V Ubuntu se Firefox při prvním otevření SDAT zeptá *Allow Firefox to start 
 backend?*. Potvrďte *Allow*.
 
 Rozšíření I.CA pro Firefox, pokud ho máte, odinstalujte. Novou verzi LibreSDAT
-nainstalujete stejným postupem.
+nainstalujete stejným postupem, vždy obě části (`install.sh` i `libresdat.xpi`) z jednoho
+zipu. LibreSDAT 0.1.8 a starší v `about:addons` odinstalujte, nové vydání ho nenahradí.
 
 ## Certifikáty
 
@@ -94,7 +95,8 @@ Zatím neumí podpisy CAdES a PAdES, šifrování, časová razítka a jiné pro
 ## Odinstalace
 
 ```sh
-rm -r ~/.local/share/libresdat ~/.mozilla/native-messaging-hosts/libresdat.json
+rm -r ~/.local/share/libresdat
+rm -f ~/.mozilla/native-messaging-hosts/rocks.mrvik.libresdat*.json ~/.mozilla/native-messaging-hosts/libresdat.json
 rm -r ~/.config/libresdat ~/.local/state/libresdat          # nastavení a log
 secret-tool clear application libresdat                       # hesla v klíčence
 ```

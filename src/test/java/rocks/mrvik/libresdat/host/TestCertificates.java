@@ -1,4 +1,4 @@
-package cz.libresdat.host;
+package rocks.mrvik.libresdat.host;
 
 import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
 import eu.europa.esig.dss.token.Pkcs12SignatureToken;

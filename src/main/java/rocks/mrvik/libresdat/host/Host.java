@@ -1,4 +1,4 @@
-package cz.libresdat.host;
+package rocks.mrvik.libresdat.host;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -33,15 +33,28 @@ final class Host {
     private static final int CHUNK = 512 * 1024;
 
     private final NativeMessaging channel;
+    private final Client client;
+    /** Původ stránky z úvodní zprávy (ověřený backgroundem rozšíření i hostem). */
+    private String origin;
     private final CertStore certStore = new CertStore();
     private final ContentStore contents = new ContentStore();
     private final Map<Integer, String> errorMessages = new HashMap<>();
 
-    Host(NativeMessaging channel) {
+    Host(NativeMessaging channel, Client client) {
         this.channel = channel;
+        this.client = client;
+    }
+
+    /** Původ stránky, pro kterou host běží (po úspěšné úvodní výměně). */
+    String origin() {
+        return origin;
     }
 
     void run() throws IOException {
+        JsonNode first = channel.read();
+        if (first == null || !hello(first)) {
+            return;
+        }
         JsonNode msg;
         while ((msg = channel.read()) != null) {
             String type = msg.path("type").asText();
@@ -63,6 +76,39 @@ final class Host {
                     Log.warn("Neznámý typ zprávy " + describeIdentifier(msg.path("type")));
             }
         }
+    }
+
+    /**
+     * Úvodní zpráva od backgroundu rozšíření: {@code {type:"libresdat-hello", origin, extensionVersion}}.
+     * Host odpoví {@code {type:"libresdat-hello", ok, hostVersion}}. Dál pokračuje, jen když je
+     * původ povolený pro toto rozšíření a verze rozšíření je stejná jako verze hostu.
+     * Bez úvodní zprávy host neodpoví nic a skončí.
+     */
+    private boolean hello(JsonNode msg) throws IOException {
+        if (!"libresdat-hello".equals(msg.path("type").asText())) {
+            Log.warn("První zpráva není úvodní zpráva rozšíření, host končí");
+            return false;
+        }
+        String requested = msg.path("origin").asText("");
+        boolean originOk = client.allows(requested);
+        boolean versionOk = Version.VERSION.equals(msg.path("extensionVersion").asText(""));
+        if (!originOk) {
+            Log.warn("Nepovolený původ stránky, host končí");
+        }
+        if (!versionOk) {
+            Log.warn("Verze rozšíření se liší od verze hostu " + Version.VERSION + ", host končí");
+        }
+        ObjectNode reply = channel.mapper().createObjectNode();
+        reply.put("type", "libresdat-hello");
+        reply.put("ok", originOk && versionOk);
+        reply.put("hostVersion", Version.VERSION);
+        channel.write(reply);
+        if (originOk && versionOk) {
+            origin = requested;
+            Log.info("Spojení se stránkou, prostředí " + Client.environment(origin));
+            return true;
+        }
+        return false;
     }
 
     private void handleCall(JsonNode msg) throws IOException {

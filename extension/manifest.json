@@ -9,13 +9,13 @@
   ],
   "host_permissions": [
     "https://sdat.cnb.cz/*",
-    "https://sdatt.cnb.cz/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*"
+    "https://sdatt.cnb.cz/*"
   ],
   "background": {
     "scripts": [
+      "config.js",
       "sdat_ua.js",
+      "policy.js",
       "background.js"
     ]
   },
@@ -23,21 +23,20 @@
     {
       "matches": [
         "https://sdat.cnb.cz/*",
-        "https://sdatt.cnb.cz/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
+        "https://sdatt.cnb.cz/*"
       ],
       "js": [
+        "config.js",
         "sdat_ua.js",
+        "policy.js",
         "content_script.js"
       ],
-      "run_at": "document_start",
-      "all_frames": true
+      "run_at": "document_start"
     }
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "libresdat@libresdat.extension",
+      "id": "libresdat@mrvik.rocks",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [

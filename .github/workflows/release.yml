@@ -66,7 +66,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: Verze
         id: version
@@ -79,7 +79,7 @@ jobs:
           jq --arg v "$version" '.version = $v' extension/manifest.json > manifest.tmp
           mv manifest.tmp extension/manifest.json
           sed -i "s/VERSION = \"[^\"]*\"/VERSION = \"$version\"/" \
-            src/main/java/cz/libresdat/host/Version.java
+            src/main/java/rocks/mrvik/libresdat/host/Version.java
           mvn -B -q versions:set -DnewVersion="$version" -DgenerateBackupPoms=false
 
       - name: Sestavení hostu

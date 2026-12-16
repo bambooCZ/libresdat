@@ -1,4 +1,4 @@
-package cz.libresdat.host;
+package rocks.mrvik.libresdat.host;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,7 +28,7 @@ final class NssProbe {
     private NssProbe() {
     }
 
-    /** Vstupní bod podřízeného procesu: java -cp libresdat-host.jar cz.libresdat.host.NssProbe lib profil */
+    /** Vstupní bod podřízeného procesu: java -cp libresdat-host.jar rocks.mrvik.libresdat.host.NssProbe lib profil */
     public static void main(String[] args) {
         try {
             System.out.println(probeHere(args[0], args[1]));

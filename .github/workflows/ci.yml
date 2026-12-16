@@ -1,5 +1,5 @@
 # Kontrola každého pull requestu do main (a stavu main po sloučení): sestavení hostu
-# s testy na JDK 21 a kontrola rozšíření. Bez tajemství a bez práva zápisu.
+# s testy na JDK 21, testy a lint rozšíření a kontrola distribučního XPI. Bez tajemství a bez práva zápisu.
 #
 # Jména jobů ("Host", "Rozšíření") jsou povinné kontroly v rulesetu větve main;
 # při přejmenování je třeba upravit i ruleset.
@@ -48,7 +48,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24"
+          node-version: "26"
           cache: npm
 
       # Přesné verze z package-lock.json; instalační skripty balíčků se nespouštějí.
@@ -57,3 +57,12 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Testy
+        run: npm test
+
+      # Nepodepsané distribuční XPI: žádný localhost, jen SDAT, ID a jméno hostu vydání (P1-03).
+      - name: Kontrola distribučního XPI
+        run: |
+          npm run build
+          npm run check-xpi

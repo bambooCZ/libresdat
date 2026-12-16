@@ -1,4 +1,4 @@
-package cz.libresdat.host;
+package rocks.mrvik.libresdat.host;
 
 /** Chyba, kterou vracíme stránce jako nenulový návratový kód volané funkce. */
 final class HostException extends Exception {

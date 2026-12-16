@@ -23,7 +23,7 @@ function csConnectExtension(extensionId, onMessage, onDisconnect, connectMsg) {
   if (port) {
     try { port.disconnect(); } catch (e) { /* už odpojeno */ }
   }
-  port = browser.runtime.connect({ name: "libresdat-page" });
+  port = browser.runtime.connect({ name: PAGE_PORT_NAME });
   port.onMessage.addListener((m) => {
     const forPage = cloneInto(m, window);
     window.wrappedJSObject.contentMessage = forPage;
@@ -46,15 +46,11 @@ function csPostMessage(m) {
 }
 
 /*
- * Rozhraní k podepisování dostane jen SDAT (sdat.cnb.cz, sdatt.cnb.cz) a testovací
- * stránka z test/serve.sh. Manifest pouští content script i na localhost, ale Firefox
- * v match patternu neumí omezit port, proto se port kontroluje tady.
+ * Rozhraní k podepisování dostane jen hlavní rámec stránky s přesným původem ze seznamu
+ * SIGNING_ORIGINS (config.js), tedy SDAT na HTTPS bez jiného portu. Background totéž
+ * ověřuje znovu podle údajů Firefoxu o odesílateli (policy.js).
  */
-const TEST_PAGE_PORT = "8765";
-const signingAllowed = location.protocol === "https:"
-  ? isSdatHost(location.hostname)
-  : (location.hostname === "localhost" || location.hostname === "127.0.0.1")
-    && location.port === TEST_PAGE_PORT;
+const signingAllowed = window === window.top && SIGNING_ORIGINS.includes(location.origin);
 
 if (signingAllowed) {
   exportFunction(csConnectExtension, window, { defineAs: "csConnectExtension" });
@@ -78,7 +74,7 @@ function exposeChromeRuntime() {
   exportFunction(function connect() {
     const msgListeners = [];
     const discListeners = [];
-    const extPort = browser.runtime.connect({ name: "libresdat-page" });
+    const extPort = browser.runtime.connect({ name: PAGE_PORT_NAME });
     let alive = true;
 
     extPort.onMessage.addListener((m) => {

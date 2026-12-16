@@ -1,4 +1,4 @@
-package cz.libresdat.host;
+package rocks.mrvik.libresdat.host;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

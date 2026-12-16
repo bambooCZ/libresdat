@@ -2,54 +2,104 @@
 /*
  * LibreSDAT – background.
  *
- * Každá stránka (spojení z content scriptu) dostane vlastní instanci nativního hostu
- * „libresdat“. Direktivy, které obsluhuje samo rozšíření (připojení, verze),
- * vyřídíme tady; vše ostatní jde beze změny hostu a jeho odpovědi zpět stránce.
+ * Každá stránka (spojení z content scriptu) dostane vlastní instanci nativního hostu.
+ * Původ stránky ověří background podle údajů Firefoxu o odesílateli (policy.js) a pošle
+ * ho hostu v úvodní zprávě spolu s verzí rozšíření. Host odpoví svou verzí; dokud
+ * se verze neshodují, nejde ke hostu nic dalšího. Direktivy, které obsluhuje samo
+ * rozšíření (připojení, verze), vyřídí background; volání propustí jen v doložené
+ * podobě (policy.js).
  */
 
-const HOST = "libresdat";
 const ERR_HOST_UNAVAILABLE = 11001;
 const ERR_COOKIE = 11008;
-
-const encodeB64 = (text) => btoa(unescape(encodeURIComponent(text)));
+/** Jak dlouho čekat na odpověď hostu na úvodní zprávu (start Javy). */
+const HELLO_TIMEOUT_MS = 20000;
+const VERSION = browser.runtime.getManifest().version;
 
 function errorMessage(number, text) {
   return { type: "error", number, content: encodeB64("LibreSDAT: " + text) };
 }
 
 browser.runtime.onConnect.addListener((page) => {
+  const origin = verifiedOrigin(page, browser.runtime.id, SIGNING_ORIGINS);
+  if (!origin) {
+    console.warn("LibreSDAT: spojení z nepovoleného odesílatele odmítnuto");
+    page.disconnect();
+    return;
+  }
+
   let native = null;
+  let ready = false;
+  let failed = false;
+  let pending = [];
+  let helloTimer = null;
 
   const send = (m) => {
     try { page.postMessage(m); } catch (e) { /* stránka už je pryč */ }
   };
 
+  const fail = (text) => {
+    failed = true;
+    clearTimeout(helloTimer);
+    pending = [];
+    console.error("LibreSDAT: " + text);
+    send(errorMessage(ERR_HOST_UNAVAILABLE, text));
+    if (native) {
+      try { native.disconnect(); } catch (e) { /* už odpojeno */ }
+      native = null;
+    }
+  };
+
+  const onHello = (m) => {
+    clearTimeout(helloTimer);
+    if (!m || m.type !== "libresdat-hello" || typeof m.hostVersion !== "string") {
+      fail("nativní aplikace neodpověděla podle protokolu; přeinstalujte LibreSDAT");
+      return;
+    }
+    if (m.hostVersion !== VERSION || m.ok !== true) {
+      fail("rozšíření (" + VERSION + ") a nativní aplikace (" + m.hostVersion + ") nejsou ze stejného"
+        + " vydání; nainstalujte obě části znovu z jednoho libresdat.zip");
+      return;
+    }
+    ready = true;
+    for (const queued of pending) native.postMessage(queued);
+    pending = [];
+  };
+
   const nativePort = () => {
     if (native) return native;
-    native = browser.runtime.connectNative(HOST);
-    native.onMessage.addListener(send);
+    ready = false;
+    native = browser.runtime.connectNative(LIBRESDAT_HOST);
+    native.onMessage.addListener((m) => {
+      if (!ready) onHello(m);
+      else send(m);
+    });
     native.onDisconnect.addListener((p) => {
       const err = p.error ? p.error.message : "";
       native = null;
-      if (err) {
+      ready = false;
+      clearTimeout(helloTimer);
+      if (err && !failed) {
         console.error("LibreSDAT: nativní host:", err);
         send(errorMessage(ERR_HOST_UNAVAILABLE, "nativní aplikace není dostupná (" + err + ")"));
       }
     });
+    native.postMessage({ type: "libresdat-hello", origin, extensionVersion: VERSION });
+    helloTimer = setTimeout(() => fail("nativní aplikace neodpověděla; přeinstalujte LibreSDAT"), HELLO_TIMEOUT_MS);
     return native;
   };
 
   page.onMessage.addListener((m) => {
-    if (m.type === "directive") {
-      if (m.content === "connectExtension") {
+    if (failed) return;
+    const decision = classifyPageMessage(m);
+    switch (decision.action) {
+      case "connect":
         send({ type: "directive", content: "connectExtension" });
         return;
-      }
-      if (m.content === "extensionVersion") {
-        send({ type: "directive", content: { extensionVersion: browser.runtime.getManifest().version } });
+      case "version":
+        send({ type: "directive", content: { extensionVersion: VERSION } });
         return;
-      }
-      if (m.purpose === "cookie") {
+      case "cookie":
         // Rozšíření ČNB umí na žádost stránky vložit do volání hodnoty cookies (i HttpOnly).
         // SDAT to při podpisu nepoužívá, a tak to LibreSDAT záměrně neumí: žádná stránka
         // nedostane přes rozšíření cookies do nativní aplikace. Kdyby to SDAT začal
@@ -57,14 +107,27 @@ browser.runtime.onConnect.addListener((page) => {
         console.warn("LibreSDAT: stránka žádá o předání cookies, to není podporováno");
         send(errorMessage(ERR_COOKIE, "předávání cookies není podporováno"));
         return;
+      case "reply":
+        console.warn("LibreSDAT: stránka volá operaci, kterou LibreSDAT neobsluhuje");
+        send(decision.response);
+        return;
+      case "forward": {
+        const port = nativePort();
+        if (ready) port.postMessage(decision.message);
+        else pending.push(decision.message);
+        return;
       }
+      default:
+        if (decision.reason) console.warn("LibreSDAT: zpráva ze stránky zahozena: " + decision.reason);
     }
-    nativePort().postMessage(m);
   });
 
   page.onDisconnect.addListener(() => {
+    clearTimeout(helloTimer);
     if (native) {
-      try { native.postMessage({ type: "directive", content: "close" }); } catch (e) { /* už ukončen */ }
+      if (ready) {
+        try { native.postMessage({ type: "directive", content: "close" }); } catch (e) { /* už ukončen */ }
+      }
       native.disconnect();
       native = null;
     }
