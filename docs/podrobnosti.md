@@ -34,7 +34,8 @@ s Firefoxem ze snapu v Ubuntu a na aarch64 (Raspberry Pi 4).
 | `nativeMessaging` | spojení s nativním hostem LibreSDAT |
 | `declarativeNetRequest` | hlavička `User-Agent` Chromu na `sdat.cnb.cz` a `sdatt.cnb.cz` |
 | přístup k `sdat.cnb.cz`, `sdatt.cnb.cz` | rozhraní pro knihovnu I.CA na stránkách SDAT (ostatní weby ČNB ho nedostanou) |
-| přístup k `localhost`, `127.0.0.1` | jen [testovací stránka](#vyzkoušení-bez-sdat) na portu 8765 |
+
+Přístup k `localhost` má jen [vývojové sestavení](#vyzkoušení-bez-sdat), vydání ne.
 
 Oprávnění `cookies` rozšíření nemá. Oficiální rozšíření ČNB umí na žádost stránky předat
 nativní aplikaci cookies přihlášení; SDAT to při podpisu nepoužívá a LibreSDAT to záměrně
@@ -46,7 +47,10 @@ pevného ID od I.CA, takže by naše rozšíření nenašla.
 ## Instalace
 
 `install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
-(`~/.mozilla/native-messaging-hosts/libresdat.json`). Root ani internet nepotřebuje.
+(`~/.mozilla/native-messaging-hosts/rocks.mrvik.libresdat.json`). Root ani internet nepotřebuje.
+Manifest verze 0.1.8 a starších (`libresdat.json`) smaže, takže staré rozšíření se
+k novému hostu nepřipojí. Rozšíření a host musí být ze stejného vydání, jinak rozšíření
+podpis odmítne a požádá o novou instalaci obou částí.
 Knihovna SWT je v zipu ve skrytém adresáři `.swt/` pro x86_64 a aarch64 (arm64);
 `install.sh` nainstaluje tu, která odpovídá architektuře Javy. Rozbalený adresář jde
 po instalaci smazat. Verze je v souboru `VERSION`, starší verze jsou
@@ -71,8 +75,17 @@ mvn package        # vytvoří target/libresdat-host.jar, SWT zkopíruje do targ
 ./install.sh
 ```
 
-Rozšíření ze zdrojů se načítá jako dočasný doplněk: `about:debugging` → *Tento Firefox*
-→ *Načíst dočasný doplněk…* → `extension/manifest.json`. Firefox ho po restartu odebere.
+Rozšíření ze zdrojů se načítá jako dočasný doplněk ve vývojové variantě:
+
+```sh
+tools/dev-extension.sh    # target/extension-dev/: ID libresdat-dev@mrvik.rocks, host rocks.mrvik.libresdat.dev
+./install.sh --dev        # navíc manifest hostu pro vývojové rozšíření
+```
+
+`about:debugging` → *Tento Firefox* → *Načíst dočasný doplněk…* →
+`target/extension-dev/manifest.json`. Firefox ho po restartu odebere. Vývojová varianta
+navíc přijímá testovací stránku na `localhost:8765`. Distribuční XPI ji neobsahuje, což
+kontroluje CI (`tools/check-xpi.sh`).
 
 ### Testy a kontroly
 
@@ -143,14 +156,16 @@ test/serve.sh          # spustí http://127.0.0.1:8765/ (jwebserver z JDK)
 Stránka načte originální knihovnu I.CA z webu I.CA a projde stejnou cestou jako SDAT:
 připojení rozšíření, inicializaci, výběr certifikátu a podpis `IcsxXadesSignDetached`.
 Data i podpis pak jde stáhnout a ověřit. Nic se nikam neodesílá. Rozhraní k podepisování
-rozšíření na `localhost` zpřístupní jen na portu 8765.
+zpřístupní jen [vývojové rozšíření](#sestavení-ze-zdrojů), a to jen na portu 8765.
 
 ## Bezpečnost
 
 **Proti čemu LibreSDAT chrání:**
 
-- Rozhraní k podepisování dostane jen SDAT (`sdat.cnb.cz`, `sdatt.cnb.cz`) a testovací
-  stránka na `localhost:8765`, ne ostatní weby ČNB, jiné weby ani jiné lokální aplikace.
+- Rozhraní k podepisování dostane jen hlavní rámec SDAT na HTTPS (`https://sdat.cnb.cz`,
+  `https://sdatt.cnb.cz`), ne ostatní weby ČNB ani jiné weby. Původ stránky určuje
+  rozšíření z údajů Firefoxu o odesílateli, ne stránka, a host ho kontroluje znovu.
+  Hostu jdou jen operace, které obsluhuje.
 - Rozšíření nemá oprávnění ke cookies a nic neodesílá mimo počítač. Data jdou jen
   do lokálního hostu, zprávu do SDAT odesílá stránka.
 - Certifikát se vybírá a heslo nebo PIN zadává v dialogu hostu, ne na stránce.

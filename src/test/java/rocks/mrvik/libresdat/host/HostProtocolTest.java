@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -16,6 +18,7 @@ import java.util.Base64;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Protokol ICAPKIService přes native messaging: zprávy dovnitř, odpovědi ven. */
@@ -23,9 +26,19 @@ class HostProtocolTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private final List<JsonNode> sent = new ArrayList<>();
+    private final List<JsonNode> hellos = new ArrayList<>();
+    private boolean sendHello = true;
 
     private void send(JsonNode message) {
         sent.add(message);
+    }
+
+    private static ObjectNode hello(String origin, String version) {
+        ObjectNode msg = MAPPER.createObjectNode();
+        msg.put("type", "libresdat-hello");
+        msg.put("origin", origin);
+        msg.put("extensionVersion", version);
+        return msg;
     }
 
     private static ObjectNode call(int id, String name, Object... in) {
@@ -51,13 +64,25 @@ class HostProtocolTest {
 
     /** Pošle zprávy hostu a vrátí obsah jeho odpovědí (dekódovaný objekt function podle id). */
     private List<JsonNode> run() throws IOException {
+        return run(Client.RELEASE);
+    }
+
+    /**
+     * Pošle zprávy hostu (napřed úvodní zprávu ze SDAT, pokud ji test nevypnul) a vrátí
+     * obsah jeho odpovědí na volání (objekt function s _id). Odpovědi na úvodní zprávu
+     * jsou v {@link #hellos}.
+     */
+    private List<JsonNode> run(Client client) throws IOException {
+        if (sendHello) {
+            sent.add(0, hello("https://sdatt.cnb.cz", Version.VERSION));
+        }
         ByteArrayOutputStream in = new ByteArrayOutputStream();
         NativeMessaging framing = new NativeMessaging(new ByteArrayInputStream(new byte[0]), in);
         for (JsonNode m : sent) {
             framing.write(m);
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new Host(new NativeMessaging(new ByteArrayInputStream(in.toByteArray()), out)).run();
+        new Host(new NativeMessaging(new ByteArrayInputStream(in.toByteArray()), out), client).run();
 
         NativeMessaging reader = new NativeMessaging(new ByteArrayInputStream(out.toByteArray()),
                 OutputStream.nullOutputStream());
@@ -65,6 +90,10 @@ class HostProtocolTest {
         StringBuilder parts = new StringBuilder();
         JsonNode r;
         while ((r = reader.read()) != null) {
+            if ("libresdat-hello".equals(r.path("type").asText())) {
+                hellos.add(r);
+                continue;
+            }
             assertEquals("response", r.path("type").asText());
             parts.append(r.path("content").asText());
             if (r.path("number").asInt() == r.path("length").asInt()) {
@@ -141,5 +170,64 @@ class HostProtocolTest {
         send(close);
         send(call(1, "GetNativeHostVersion"));
         assertTrue(run().isEmpty(), "po close host nic dalšího nezpracuje");
+    }
+    @Test
+    void helloFromAllowedOriginWithSameVersionIsAccepted() throws IOException {
+        send(call(1, "GetNativeHostVersion"));
+        List<JsonNode> r = run();
+        assertEquals(1, hellos.size());
+        assertTrue(hellos.get(0).path("ok").asBoolean());
+        assertEquals(Version.VERSION, hellos.get(0).path("hostVersion").asText());
+        assertEquals(1, r.size());
+    }
+
+    @Test
+    void callWithoutHelloIsNotProcessed() throws IOException {
+        sendHello = false;
+        send(call(1, "GetNativeHostVersion"));
+        assertTrue(run().isEmpty());
+        assertTrue(hellos.isEmpty(), "bez úvodní zprávy host neodpoví vůbec");
+    }
+
+    @Test
+    void helloLaterInSessionDoesNotHelp() throws IOException {
+        sendHello = false;
+        send(call(1, "GetNativeHostVersion"));
+        send(hello("https://sdatt.cnb.cz", Version.VERSION));
+        send(call(2, "GetNativeHostVersion"));
+        assertTrue(run().isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://example.com", "http://sdat.cnb.cz", "https://sdat.cnb.cz:8443", "https://sdat.cnb.cz.example.com",
+        "http://localhost:8765", "http://127.0.0.1:8765", "", "null",
+    })
+    void disallowedOriginIsRejected(String origin) throws IOException {
+        sendHello = false;
+        send(hello(origin, Version.VERSION));
+        send(call(1, "GetNativeHostVersion"));
+        assertTrue(run().isEmpty());
+        assertEquals(1, hellos.size());
+        assertFalse(hellos.get(0).path("ok").asBoolean());
+    }
+
+    @Test
+    void differentExtensionVersionIsRejected() throws IOException {
+        sendHello = false;
+        send(hello("https://sdatt.cnb.cz", Version.VERSION + ".1"));
+        send(call(1, "GetNativeHostVersion"));
+        assertTrue(run().isEmpty());
+        assertFalse(hellos.get(0).path("ok").asBoolean());
+        assertEquals(Version.VERSION, hellos.get(0).path("hostVersion").asText());
+    }
+
+    @Test
+    void developmentClientAcceptsTestPage() throws IOException {
+        sendHello = false;
+        send(hello("http://localhost:8765", Version.VERSION));
+        send(call(1, "GetNativeHostVersion"));
+        assertEquals(1, run(Client.DEVELOPMENT).size());
+        assertTrue(hellos.get(0).path("ok").asBoolean());
     }
 }

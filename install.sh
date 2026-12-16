@@ -3,6 +3,7 @@
 #
 #   z release:   rozbalte libresdat.zip a spusťte ./install.sh
 #   ze zdrojů:   mvn -q package && ./install.sh
+#   vývoj:       ./install.sh --dev   (navíc host pro vývojové rozšíření z tools/dev-extension.sh)
 #
 # Host se zkopíruje do ~/.local/share/libresdat, takže rozbalený adresář
 # můžete po instalaci smazat.
@@ -12,6 +13,11 @@ SRC=$(dirname "$(readlink -f "$0")")
 DEST=${XDG_DATA_HOME:-$HOME/.local/share}/libresdat
 MANIFEST_DIR=$HOME/.mozilla/native-messaging-hosts
 
+DEV=
+if [ "${1:-}" = "--dev" ]; then
+    DEV=1
+    shift
+fi
 if [ $# -gt 0 ]; then
     JAR=$1                                  # JAR zadaný ručně
 elif [ -f "$SRC/libresdat-host.jar" ]; then
@@ -77,18 +83,31 @@ mkdir -p "$DEST/swt-lib"
 unzip -q -j -o "$SWT" 'libswt-*.so' -d "$DEST/swt-lib"
 install -m 755 "$SRC/packaging/libresdat-host" "$DEST/libresdat-host"
 
-cat > "$MANIFEST_DIR/libresdat.json" <<EOF
+# Manifest pro Firefox. Jméno hostu a ID rozšíření musí tvořit dvojici, kterou host
+# přijímá (Client.java): vydání, nebo vývojové sestavení.
+manifest() { # <jméno hostu> <ID rozšíření>
+    cat > "$MANIFEST_DIR/$1.json" <<EOF
 {
-  "name": "libresdat",
+  "name": "$1",
   "description": "LibreSDAT – podepisování vstupních zpráv SDAT ČNB",
   "path": "$DEST/libresdat-host",
   "type": "stdio",
-  "allowed_extensions": ["libresdat@libresdat.extension"]
+  "allowed_extensions": ["$2"]
 }
 EOF
+    echo "Manifest pro Firefox: $MANIFEST_DIR/$1.json"
+}
+
+# Manifest vydání 0.1.8 a starších: staré rozšíření se k novému hostu nesmí připojit.
+rm -f "$MANIFEST_DIR/libresdat.json"
 
 echo "Host nainstalován do $DEST"
-echo "Manifest pro Firefox: $MANIFEST_DIR/libresdat.json"
+manifest rocks.mrvik.libresdat libresdat@mrvik.rocks
+if [ -n "$DEV" ]; then
+    manifest rocks.mrvik.libresdat.dev libresdat-dev@mrvik.rocks
+else
+    rm -f "$MANIFEST_DIR/rocks.mrvik.libresdat.dev.json"
+fi
 
 # Klíčenka je volitelná: bez secret-tool se jen nenabízí ukládání hesel.
 if ! command -v secret-tool >/dev/null 2>&1; then
@@ -102,6 +121,8 @@ if [ -f "$XPI" ]; then
     echo "Zbývá přidat rozšíření do Firefoxu:"
     echo "  about:addons → ⚙ → Instalovat doplněk ze souboru… → $XPI"
     echo "  (nebo soubor přetáhněte do okna Firefoxu)"
+    echo "Starší LibreSDAT (0.1.8 a dřívější) v about:addons odinstalujte, s touto verzí nefunguje."
 else
-    echo "Rozšíření (vývoj): about:debugging → Tento Firefox → Načíst dočasný doplněk → $SRC/extension/manifest.json"
+    echo "Rozšíření (vývoj): tools/dev-extension.sh a ./install.sh --dev, pak about:debugging →"
+    echo "  Tento Firefox → Načíst dočasný doplněk → $SRC/target/extension-dev/manifest.json"
 fi

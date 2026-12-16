@@ -4,7 +4,10 @@
   "description": "Nástroje pro sestavení a kontrolu rozšíření LibreSDAT (jen vývoj, nedistribuuje se).",
   "license": "0BSD",
   "scripts": {
-    "lint": "web-ext lint --source-dir extension"
+    "lint": "web-ext lint --source-dir extension",
+    "test": "node --test test/extension/",
+    "build": "web-ext build --source-dir extension --artifacts-dir target/xpi --filename libresdat-unsigned.xpi --overwrite-dest",
+    "check-xpi": "tools/check-xpi.sh target/xpi/libresdat-unsigned.xpi"
   },
   "devDependencies": {
     "web-ext": "10.10.0"
