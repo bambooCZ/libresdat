@@ -121,8 +121,9 @@ $("init").onclick = () => {
     try {
       await call("InitHost");
       log("InitHost OK", "ok");
-      const [libraryDir] = await call("LoadLibrary", "ICAClientSign", "", null, 260, "", "IcsxFreeBuffer");
-      await call("IcsxInitializeLibrary", libraryDir, libraryDir + "log.txt");
+      // Parametry knihovny host nepotřebuje.
+      await call("LoadLibrary");
+      await call("IcsxInitializeLibrary");
       log("Knihovna inicializována", "ok");
       log("Verze: " + (await call("IcsxGetAbout"))[0]);
       $("load").disabled = false;
