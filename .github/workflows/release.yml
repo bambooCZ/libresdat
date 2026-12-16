@@ -6,7 +6,7 @@
 #   sestaveni – host, nepodepsané XPI a kontroly; bez tajemství, jen čtení repozitáře,
 #   podpis    – jen podpis prověřeného XPI na AMO; jediný job s tajemstvími AMO
 #               (environment "amo", nastavte v něm schválení před spuštěním),
-#   vydani    – ověří, že podepsané XPI odpovídá prověřenému, sestaví ZIP, SHA256SUMS
+#   vydani    – ověří, že podepsané XPI odpovídá prověřenému, sestaví ZIP, SBOM, SHA256SUMS
 #               a atestaci původu a založí GitHub Release; k tajemstvím AMO přístup nemá.
 #
 # Verze: MAJOR.MINOR z extension/manifest.json + pořadové číslo běhu, např. 0.1.17.
@@ -125,6 +125,7 @@ jobs:
             target/swt/
             target/package/
             target/dependencies.txt
+            target/libresdat-sbom.json
           if-no-files-found: error
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -223,14 +224,17 @@ jobs:
           mkdir dist
           tools/package.sh "$VERSION" "in/libresdat-$VERSION.xpi" dist
           tools/licence-check.sh dist/libresdat.zip
-          (cd dist && sha256sum libresdat.zip > SHA256SUMS)
+          cp target/libresdat-sbom.json dist/
+          (cd dist && sha256sum libresdat.zip libresdat-sbom.json > SHA256SUMS)
           cat dist/SHA256SUMS
           unzip -l dist/libresdat.zip
 
       - name: Atestace původu
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/libresdat.zip
+          subject-path: |
+            dist/libresdat.zip
+            dist/libresdat-sbom.json
 
       - name: Release
         env:
@@ -244,4 +248,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "LibreSDAT $VERSION" \
             --generate-notes \
-            dist/libresdat.zip dist/SHA256SUMS
+            dist/libresdat.zip dist/libresdat-sbom.json dist/SHA256SUMS

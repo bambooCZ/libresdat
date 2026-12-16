@@ -27,6 +27,27 @@ hesla ani PINy.
 - S veřejným zveřejněním podrobností prosím počkejte na domluvu; termín zveřejnění
   dohodneme podle toho, kdy bude oprava k dispozici.
 
+## Seznam knihoven
+
+Ke každému vydání je přiložený `libresdat-sbom.json` (SBOM ve formátu CycloneDX): seznam
+všech knihoven, které vydání obsahuje, s verzemi a otisky. Podle něj zjistíte, zda se vás
+týká zranitelnost v některé z nich.
+
+## Stažení vadného vydání
+
+Když se ve vydání najde závažná chyba nebo zranitelnost:
+
+1. Do popisu vadného vydání se nahoru doplní upozornění, že ho nedoporučujeme používat,
+   a co dělat (opravná verze, nebo do jejího vydání doporučený postup).
+2. U zranitelnosti vznikne GitHub Security Advisory v tomto repozitáři.
+3. Opravná verze vyjde jako nové vydání; vadné vydání se nemaže, aby zůstaly dostupné jeho
+   zdrojové kódy a licence. Popis vadného vydání pak odkáže na opravnou verzi.
+4. Je-li potřeba, verze rozšíření se na addons.mozilla.org zakáže nebo se doplněk stáhne;
+   Firefox ji pak zablokuje. Nainstalované kopie mohou zůstat aktivní, proto upozornění
+   vyzve k odinstalaci v `about:addons`.
+
+Tak proběhlo stažení verze 0.1.8 v prosinci 2026.
+
 ## Oznámení opravy
 
 - nové vydání s popisem opravy,
