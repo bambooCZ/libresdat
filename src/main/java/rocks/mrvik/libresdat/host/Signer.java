@@ -14,6 +14,17 @@ import eu.europa.esig.dss.xades.validation.XMLDocumentAnalyzer;
 import eu.europa.esig.dss.xades.XAdESSignatureParameters;
 import eu.europa.esig.dss.xades.signature.XAdESService;
 
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Date;
@@ -62,30 +73,40 @@ final class Signer {
         }
     }
 
+    private static final String DSIG = "http://www.w3.org/2000/09/xmldsig#";
+    private static final String SIGNED_PROPERTIES = "http://uri.etsi.org/01903#SignedProperties";
+
     /**
-     * Ověří oddělený XAdES podpis proti datům: podpis musí matematicky sedět a všechny
-     * reference musí odpovídat datům. Důvěru v řetězec certifikátů (TSL, revokace)
-     * se nekontroluje – SDAT si stejně podpis po odeslání ověří sám.
+     * Ověří oddělený XAdES podpis proti datům (P2-02). Jde o kontrolu integrity, ne důvěry:
+     * podpis musí matematicky sedět a pokrývat právě dodaná data. Důvěru v certifikát
+     * (vydavatel, revokace, kvalifikace) host neověřuje – SDAT si podpis po odeslání ověří sám.
+     *
+     * Struktura se nejdřív přečte parserem bez DOCTYPE a vnějších zdrojů: v dokumentu musí
+     * být právě jeden podpis a v něm právě jedna reference na oddělená data (vedle
+     * SignedProperties). Jméno v referenci se s daty neporovnává; při jediném dodaném
+     * dokumentu ho DSS nepoužívá. Profil podpisu se nevyžaduje, aby změna u ČNB nerozbila
+     * podepisování kvůli kontrole, která nic nechrání.
      */
     static void verifyDetached(byte[] data, byte[] signature) throws HostException {
+        checkStructure(signature);
         try {
             XMLDocumentAnalyzer validator =
                     new XMLDocumentAnalyzer(new InMemoryDocument(signature, "signature.xml"));
             validator.setCertificateVerifier(new CommonCertificateVerifier());
-            validator.setDetachedContents(List.of(new InMemoryDocument(data, detachedName(signature))));
+            validator.setDetachedContents(List.of(new InMemoryDocument(data, "document")));
             List<AdvancedSignature> signatures = validator.getSignatures();
-            if (signatures.isEmpty()) {
-                throw new HostException(HostException.VERIFY_FAILED, "V dokumentu není žádný podpis");
+            if (signatures.size() != 1) {
+                throw new HostException(HostException.VERIFY_FAILED,
+                        "V dokumentu má být právě jeden podpis, je jich " + signatures.size());
             }
-            for (AdvancedSignature sig : signatures) {
-                sig.checkSignatureIntegrity();
-                SignatureCryptographicVerification v = sig.getSignatureCryptographicVerification();
-                if (!v.isReferenceDataFound() || !v.isReferenceDataIntact() || !v.isSignatureIntact()) {
-                    throw new HostException(HostException.VERIFY_FAILED,
-                            "Podpis neodpovídá datům: " + v.getErrorMessage());
-                }
+            AdvancedSignature sig = signatures.get(0);
+            sig.checkSignatureIntegrity();
+            SignatureCryptographicVerification v = sig.getSignatureCryptographicVerification();
+            if (!v.isReferenceDataFound() || !v.isReferenceDataIntact() || !v.isSignatureIntact()) {
+                throw new HostException(HostException.VERIFY_FAILED,
+                        "Podpis neodpovídá datům: " + v.getErrorMessage());
             }
-            Log.info("Podpis ověřen (" + signatures.size() + "×), data " + data.length + " B");
+            Log.info("Podpis ověřen, data " + data.length + " B");
         } catch (HostException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -93,11 +114,66 @@ final class Signer {
         }
     }
 
-    /** URI první reference na oddělená data, aby je DSS spároval podle jména. */
-    private static String detachedName(byte[] signature) {
-        String xml = new String(signature, java.nio.charset.StandardCharsets.UTF_8);
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("<(?:\\w+:)?Reference\\b[^>]*\\bURI=\"([^\"#][^\"]*)\"").matcher(xml);
-        return m.find() ? java.net.URLDecoder.decode(m.group(1), java.nio.charset.StandardCharsets.UTF_8) : "document";
+    /** Právě jeden ds:Signature a v něm právě jedna reference na oddělená data. */
+    static void checkStructure(byte[] signature) throws HostException {
+        Document doc = parse(signature);
+        NodeList signatures = doc.getElementsByTagNameNS(DSIG, "Signature");
+        if (signatures.getLength() != 1) {
+            throw new HostException(HostException.VERIFY_FAILED,
+                    "V dokumentu má být právě jeden podpis, je jich " + signatures.getLength());
+        }
+        Element signedInfo = null;
+        for (Node n = signatures.item(0).getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (isDsig(n, "SignedInfo")) {
+                signedInfo = (Element) n;
+            }
+        }
+        if (signedInfo == null) {
+            throw new HostException(HostException.VERIFY_FAILED, "Podpis nemá SignedInfo");
+        }
+        int dataReferences = 0;
+        for (Node n = signedInfo.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (!isDsig(n, "Reference")) {
+                continue;
+            }
+            Element ref = (Element) n;
+            String uri = ref.getAttribute("URI");
+            if (SIGNED_PROPERTIES.equals(ref.getAttribute("Type")) && uri.startsWith("#")) {
+                continue;
+            }
+            if (uri.isEmpty() || uri.startsWith("#")) {
+                throw new HostException(HostException.VERIFY_FAILED,
+                        "Podpis odkazuje na obsah uvnitř dokumentu, ne na oddělená data");
+            }
+            dataReferences++;
+        }
+        if (dataReferences != 1) {
+            throw new HostException(HostException.VERIFY_FAILED,
+                    "Podpis má mít právě jednu referenci na podepisovaná data, má jich " + dataReferences);
+        }
+    }
+
+    private static boolean isDsig(Node n, String name) {
+        return n.getNodeType() == Node.ELEMENT_NODE && DSIG.equals(n.getNamespaceURI())
+                && name.equals(n.getLocalName());
+    }
+
+    /** XML ze stránky: se jmennými prostory, bez DOCTYPE, entit a vnějších zdrojů. */
+    private static Document parse(byte[] xml) throws HostException {
+        try {
+            DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+            f.setNamespaceAware(true);
+            f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            f.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            f.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            f.setXIncludeAware(false);
+            f.setExpandEntityReferences(false);
+            DocumentBuilder b = f.newDocumentBuilder();
+            b.setErrorHandler(null);
+            return b.parse(new ByteArrayInputStream(xml));
+        } catch (ParserConfigurationException | SAXException | IOException e) {
+            throw new HostException(HostException.VERIFY_FAILED, "Podpis není čitelné XML: " + e.getMessage(), e);
+        }
     }
 }
