@@ -42,6 +42,12 @@
   },
   "action": {
     "default_title": "LibreSDAT",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_area": "navbar",
+    "default_icon": "icons/libresdat.svg"
+  },
+  "icons": {
+    "48": "icons/libresdat.svg",
+    "96": "icons/libresdat.svg"
   }
 }

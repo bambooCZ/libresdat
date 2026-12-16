@@ -1,4 +1,4 @@
-# LibreSDAT
+# <img src="extension/icons/libresdat.svg" width="40" alt=""> LibreSDAT
 
 Podepisování vstupních zpráv (výkazů) pro **SDAT ČNB** ve **Firefoxu na Linuxu**, bez
 instalace nativní aplikace a rozšíření I.CA a bez Windows.
