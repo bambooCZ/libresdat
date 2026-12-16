@@ -2,9 +2,8 @@
 // Okénko u tlačítka v liště: zapnutí a vypnutí podpory SDAT. Změnu v storage.local
 // provede background (settings.js); okénko jen počká, až se projeví.
 //
-// Na kartě SDAT pak přejde na úvodní stránku SDAT. Změna identifikace prohlížeče během
-// přihlášení SDAT relaci zruší a první načtení po změně (jakékoli URL) odmítne chybou 403;
-// další už projde. Okénko proto úvodní stránku načte dvakrát.
+// Na kartě SDAT pak stránku obnoví dvakrát. Změna identifikace prohlížeče během
+// přihlášení SDAT relaci zruší a první načtení po změně odmítne chybou 403; druhé už projde.
 const $ = (id) => document.getElementById(id);
 let sdatTab = null;
 
@@ -26,8 +25,8 @@ async function applied(enabled) {
   }
 }
 
-/** Načte url do karty a počká na dokončení (nejvýš 15 s). */
-function navigate(tabId, url) {
+/** Obnoví kartu a počká na dokončení (nejvýš 15 s). */
+function reload(tabId) {
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
@@ -39,21 +38,19 @@ function navigate(tabId, url) {
     };
     const timer = setTimeout(done, 15000);
     browser.tabs.onUpdated.addListener(listener);
-    browser.tabs.update(tabId, { url });
+    browser.tabs.reload(tabId);
   });
 }
 
-async function goToStartPage(tab) {
-  const url = sdatStartPage(tab.url);
-  await navigate(tab.id, url);
-  await navigate(tab.id, url);
-}
 
 async function setEnabled(value) {
   for (const b of document.querySelectorAll("button")) b.disabled = true;
   await browser.storage.local.set({ [ENABLED_KEY]: value });
   await applied(value);
-  if (sdatTab) await goToStartPage(sdatTab);
+  if (sdatTab) {
+    await reload(sdatTab.id);
+    await reload(sdatTab.id);
+  }
   window.close();
 }
 
@@ -62,8 +59,8 @@ async function setEnabled(value) {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (tab && typeof tab.url === "string" && SDAT_HOSTS.includes(new URL(tab.url).hostname)) {
     sdatTab = tab;
-    $("enable").textContent = "Zapnout a přejít na přihlášení";
-    $("disable").textContent = "Vypnout a přejít na úvod SDAT";
+    $("enable").textContent = "Zapnout a obnovit stránku";
+    $("disable").textContent = "Vypnout a obnovit stránku";
   }
   show(await readEnabled(browser));
 })();

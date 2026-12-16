@@ -12,7 +12,7 @@ function load(configFile = "extension/config.js") {
   for (const file of [configFile, "extension/sdat_ua.js", "extension/settings.js"]) {
     vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
   }
-  return vm.runInContext(`({ readEnabled, applyEnabled, signingMatches, sdatBadge, disabledNotice, sdatStartPage, ENABLED_KEY,
+  return vm.runInContext(`({ readEnabled, applyEnabled, signingMatches, sdatBadge, disabledNotice, ENABLED_KEY,
     origins: SIGNING_ORIGINS, hosts: SDAT_HOSTS, ua: sdatUserAgent() })`, context);
 }
 const s = load();
@@ -100,9 +100,4 @@ test("oznámení o vypnuté podpoře je krátké a bez technických podrobností
   assert.match(n.title, /vypnutý/);
   assert.ok(n.message.length < 140, "systémová oznámení text zkracují");
   assert.doesNotMatch(n.message, /User-Agent|403/);
-});
-
-test("po zapnutí na kartě SDAT přechod na úvodní stránku téhož serveru", () => {
-  assert.equal(s.sdatStartPage("https://sdatt.cnb.cz/sdat_ext/pages/sdat/x.zul?a=1#b"), "https://sdatt.cnb.cz/sdat_ext/");
-  assert.equal(s.sdatStartPage("https://sdat.cnb.cz/sdat_ext/"), "https://sdat.cnb.cz/sdat_ext/");
 });

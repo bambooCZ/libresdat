@@ -89,8 +89,3 @@ function disabledNotice() {
     message: "V SDAT teď podepisovat nejde. Klikněte sem a podporu SDAT zapněte, ideálně ještě před přihlášením.",
   };
 }
-
-/** Úvodní stránka SDAT (s přihlášením) na stejném serveru jako karta. */
-function sdatStartPage(tabUrl) {
-  return new URL(tabUrl).origin + "/sdat_ext/";
-}
