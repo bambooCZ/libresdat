@@ -42,7 +42,7 @@
             <artifactId>jackson-databind</artifactId>
             <version>${jackson.version}</version>
         </dependency>
-        <!-- Logy knihoven jdou na stderr (stdout patří protokolu native messaging). -->
+        <!-- Výpisy knihoven vypíná simplelogger.properties. -->
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>
@@ -52,13 +52,31 @@
              ve fat JARu. Při sestavení se SWT pro všechny architektury zkopíruje do
              target/swt/ a release.yml ho přibalí do zipu jako .swt/; install.sh z nich
              vezme ten pro architekturu Javy. Jen x86_64 a aarch64: na nich je vyzkoušené
-             (SWT existuje i pro ppc64le a riscv64, stačí přidat artifactItem níže).
+             (SWT existuje i pro ppc64le a riscv64).
              Verze SWT je jen tady. -->
         <dependency>
             <groupId>org.eclipse.platform</groupId>
             <artifactId>org.eclipse.swt.gtk.linux.x86_64</artifactId>
             <version>${swt.version}</version>
             <scope>provided</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.eclipse.platform</groupId>
+                    <artifactId>org.eclipse.swt</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.platform</groupId>
+            <artifactId>org.eclipse.swt.gtk.linux.aarch64</artifactId>
+            <version>${swt.version}</version>
+            <scope>provided</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.eclipse.platform</groupId>
+                    <artifactId>org.eclipse.swt</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
     </dependencies>
 
@@ -73,22 +91,51 @@
                     <execution>
                         <id>swt</id>
                         <phase>package</phase>
-                        <goals><goal>copy</goal></goals>
+                        <goals><goal>copy-dependencies</goal></goals>
                         <configuration>
                             <!-- Původní jména s architekturou a verzí: podle nich install.sh vybírá. -->
                             <outputDirectory>${project.build.directory}/swt</outputDirectory>
-                            <artifactItems>
-                                <artifactItem>
-                                    <groupId>org.eclipse.platform</groupId>
-                                    <artifactId>org.eclipse.swt.gtk.linux.x86_64</artifactId>
-                                    <version>${swt.version}</version>
-                                </artifactItem>
-                                <artifactItem>
-                                    <groupId>org.eclipse.platform</groupId>
-                                    <artifactId>org.eclipse.swt.gtk.linux.aarch64</artifactId>
-                                    <version>${swt.version}</version>
-                                </artifactItem>
-                            </artifactItems>
+                            <includeScope>provided</includeScope>
+                            <includeGroupIds>org.eclipse.platform</includeGroupIds>
+                            <excludeTransitive>true</excludeTransitive>
+                        </configuration>
+                    </execution>
+                    <!-- Celý strom závislostí pro licences/collect.sh (exec níže, stejná fáze,
+                         běží až po tomto). -->
+                    <execution>
+                        <id>licences-list</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>list</goal></goals>
+                        <configuration>
+                            <outputFile>${project.build.directory}/dependencies.txt</outputFile>
+                            <appendOutput>false</appendOutput>
+                            <outputAbsoluteArtifactFilename>false</outputAbsoluteArtifactFilename>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Licence: ke každé závislosti musí být licences/<groupId>:<artifactId>/<version>.tar.gz,
+                 jinak build spadne. Obsah jde do JARu jako META-INF/third-party/<id>/<verze>/. -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.8.0</version>
+                <executions>
+                    <execution>
+                        <id>licences</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>bash</executable>
+                            <arguments>
+                                <argument>${project.basedir}/licences/collect.sh</argument>
+                                <argument>${project.build.directory}/dependencies.txt</argument>
+                                <argument>${project.build.outputDirectory}/META-INF/third-party</argument>
+                                <!-- Archiv „Source code" tagu, který vytváří release.yml (v<verze>). -->
+                                <argument>https://github.com/bambooCZ/libresdat/archive/refs/tags/v${project.version}.tar.gz</argument>
+                                <!-- Co patří přímo do kořene distribučního ZIPu (release.yml). -->
+                                <argument>${project.build.directory}/package</argument>
+                            </arguments>
                         </configuration>
                     </execution>
                 </executions>
@@ -117,9 +164,20 @@
                                 <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>
+                                        <!-- Z META-INF knihoven jen to, co je potřeba za běhu: services/,
+                                             versions/ (multi-release), mimetypes.default a mailcap.default
+                                             (jakarta.activation). Licence jsou v META-INF/third-party/;
+                                             MANIFEST.MF skládá shade sám. -->
+                                        <exclude>META-INF/maven/**</exclude>
+                                        <exclude>META-INF/*LICENSE*</exclude>
+                                        <exclude>META-INF/*LICENCE*</exclude>
+                                        <exclude>META-INF/*NOTICE*</exclude>
+                                        <exclude>META-INF/DEPENDENCIES</exclude>
+                                        <exclude>META-INF/*.episode</exclude>
                                         <exclude>META-INF/*.SF</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/*.EC</exclude>
                                     </excludes>
                                 </filter>
                             </filters>

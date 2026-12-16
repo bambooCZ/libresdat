@@ -39,7 +39,7 @@ final class Keyring {
             }
             return new String(out, StandardCharsets.UTF_8).toCharArray();
         } catch (IOException | InterruptedException e) {
-            Log.warn("Klíčenka nedostupná: " + e.getMessage());
+            Log.error("Klíčenka nedostupná", e);
             return null;
         }
     }
@@ -59,10 +59,10 @@ final class Keyring {
             }
             p.getInputStream().readAllBytes();
             boolean ok = p.waitFor(30, TimeUnit.SECONDS) && p.exitValue() == 0;
-            Log.info(ok ? "Heslo k " + label + " uloženo do klíčenky" : "Heslo do klíčenky uložit nešlo");
+            Log.info(ok ? "Heslo uloženo do klíčenky" : "Heslo do klíčenky uložit nešlo");
             return ok;
         } catch (IOException | InterruptedException e) {
-            Log.warn("Klíčenka nedostupná: " + e.getMessage());
+            Log.error("Klíčenka nedostupná", e);
             return false;
         }
     }
@@ -78,7 +78,7 @@ final class Keyring {
             p.getInputStream().readAllBytes();
             p.waitFor(30, TimeUnit.SECONDS);
         } catch (IOException | InterruptedException e) {
-            Log.warn("Klíčenka nedostupná: " + e.getMessage());
+            Log.error("Klíčenka nedostupná", e);
         }
     }
 

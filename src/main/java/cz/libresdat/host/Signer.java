@@ -49,7 +49,7 @@ final class Signer {
             DSSDocument signed = service.signDocument(document, params, value);
             try (InputStream in = signed.openStream()) {
                 byte[] xml = in.readAllBytes();
-                Log.info("Podpis vytvořen (" + xml.length + " B) pro " + name);
+                Log.info("Podpis vytvořen (" + xml.length + " B)");
                 return xml;
             }
         } catch (IOException | RuntimeException e) {

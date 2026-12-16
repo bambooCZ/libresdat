@@ -182,23 +182,43 @@ Máte-li v počítači TPM, je lepší než ukládat heslo **přesunout do TPM s
 (viz [TPM](#certifikáty)). Klíč pak z počítače nejde zkopírovat, škodlivý program by
 s ním mohl nanejvýš podepisovat přímo na tomto počítači.
 
+## Nakládání s daty
+
+Rozšíření předává mezi stránkou a nativním hostem na stejném počítači požadavky
+knihovny I.CA. Zahrnují obsah zprávy k podpisu, údaje jako název dokumentu a veřejné
+certifikáty, které mohou obsahovat jméno a další identifikační údaje. Host zpracovává
+výkaz a podpis v paměti. Veřejný certifikát a hotový podpis vrací volající stránce,
+která odpovídá za odeslání do SDAT. Rozšíření ani host neposílají telemetrii
+a LibreSDAT nepředává data správci projektu.
+
+Heslo či PIN se zadává v místním dialogu, mimo prohlížeč. V nastavení LibreSDAT
+se uchovávají cesty k přidaným souborům s certifikáty. Na výslovnou volbu uživatele
+se heslo k souboru nebo NSS uloží do systémové klíčenky. PIN se do klíčenky neukládá.
+Lokální testovací stránka načítá testovací skripty ze serveru I.CA. Pro testování
+používejte umělá data a testovací certifikát.
+
 ## Ladění
 
-Host zapisuje každé volání do `~/.local/state/libresdat/host.log`. Hesla, obsah
-podepisovaných dat ani hodnoty cookies se tam nezapisují, dlouhé hodnoty se zkracují.
-Funkce knihovny I.CA, které LibreSDAT ještě neumí, jsou v logu jako
-`LibreSDAT zatím neumí funkci …`. Takový záznam prosím pošlete jako issue.
+Host zapisuje stručnou diagnostiku do `~/.local/state/libresdat/diagnostics.log`
+(případně pod `$XDG_STATE_HOME/libresdat/`) a stejné řádky i na stderr, takže je vidí
+i konzole prohlížeče (`Ctrl+Shift+J`). Zapisuje názvy funkcí a direktiv,
+návratové kódy, kategorie chyb a velikosti dat. U chyb navíc místo v kódu, kde vznikla
+(třídy výjimek a zásobník volání, bez jejich zpráv). Názvy ze stránky se zapisují
+pouze ve formátu krátkého identifikátoru. Nepoužívají se hodnoty parametrů ani
+texty výjimek. Návratový kód `9002` označuje dosud nepodporovanou funkci.
+K hlášení přiložte řádek se spuštěním LibreSDAT a řádky okolo chyby. Hlášení zranitelností patří do
+[soukromého formuláře](../SECURITY.md).
 
 ## Licence
 
-LibreSDAT je šířen pod licencí [GNU LGPL 2.1](../LICENSE). Výsledný JAR obsahuje knihovny
-třetích stran: [EU DSS](https://github.com/esig/dss) (LGPL 2.1), Jackson a Apache Commons
-(Apache 2.0) a SLF4J (MIT). Zdrojové kódy všech jsou veřejně dostupné a každou z nich lze
-nahradit vlastní verzí úpravou `pom.xml` a novým sestavením.
+LibreSDAT je šířen pod licencí [0BSD](../LICENSE). Licence, copyrighty a NOTICE všech
+knihoven jsou v `libresdat-host.jar` v adresáři `META-INF/third-party/<groupId>:<artifactId>/<verze>/`.
+Berou se z [`licences/`](../licences) v repozitáři: ke každé závislosti musí existovat
+`licences/<groupId>:<artifactId>/<verze>.tar.gz` (smí být prázdný), jinak build skončí chybou.
 
-Dialogy používají [Eclipse SWT](https://eclipse.dev/eclipse/swt/) (EPL 2.0). Release ho
-obsahuje beze změny jako samostatné JARy v adresáři `.swt/` (nejsou součástí výsledného
-JARu, spouštěč je přidá do classpath zvlášť). Licenční podmínky SWT jsou v souboru
-`about.html` uvnitř každého z nich; zdrojové kódy jsou na
-[GitHubu Eclipse](https://github.com/eclipse-platform/eclipse.platform.swt) a SWT jde
-nahradit jinou verzí změnou `swt.version` v `pom.xml`.
+Zdrojové kódy LibreSDAT jsou u každého vydání pod odkazem **Source code**. Ve stejném
+archivu jsou i kompletní zdrojové kódy knihoven, u kterých to licence vyžaduje (DSS, SWT),
+v `licences/<groupId>:<artifactId>/source/<verze>.tar.gz`. Soubor `SOURCE` vedle jejich
+licence v JARu na ně odkazuje. Výrazná upozornění, která LGPL 2.1 vyžaduje u každé kopie
+(DSS a části SWT), jsou v kořeni instalačního ZIPu jako `VYRAZNE_UPOZORNENI_*.html`.
+Podrobnosti jsou v [licences/README.md](../licences/README.md).
