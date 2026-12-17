@@ -78,14 +78,14 @@ final class Keyring {
     /**
      * Smaže heslo pro daný zdroj a ověří výsledek u služby Secret Service. ABSENT je
      * úspěch; FOUND znamená, že heslo zůstalo; UNKNOWN, že výsledek ověřit nejde (klíčenka
-     * nedostupná, chybí gdbus, vypršel limit). Bez secret-tool není co mazat (ABSENT).
+     * nedostupná, chybí gdbus, vypršel limit). Bez secret-tool se nemaže, jen ověří: heslo
+     * uložené dřív (nebo jiným programem) se ohlásí jako FOUND.
      */
     static Presence clear(String source) {
-        if (tool == null) {
-            return Presence.ABSENT;
-        }
         long deadline = deadline();
-        run(deadline, null, tool, "clear", "application", "libresdat", "source", source);
+        if (tool != null) {
+            run(deadline, null, tool, "clear", "application", "libresdat", "source", source);
+        }
         Presence p = presence(source, deadline);
         switch (p) {
             case FOUND -> Log.warn("Heslo z klíčenky se nepodařilo smazat");

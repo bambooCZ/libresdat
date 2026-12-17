@@ -110,6 +110,22 @@ check "žádné dočasné adresáře" no_leftovers "$H/.local/share"
 check "manifest dál platný" test "$(manifest_path "$H")" = "$D/libresdat-host"
 check "host se dál spustí" host_starts "$H" "$D"
 
+echo "== adresář na místě dočasného manifestu (N6)"
+H=$T/manifest-adresar
+run_install "$H" env >/dev/null || fail "první instalace selhala"
+D=$H/.local/share/libresdat
+M=$H/.mozilla/native-messaging-hosts
+echo stary > "$D/znacka"
+mkdir "$M/rocks.mrvik.libresdat.json.tmp"
+echo cizi > "$M/cizi.json.tmp"
+if run_install "$H" env; then fail "instalace měla selhat"; else ok "instalace selhala"; fi
+check "srozumitelná hláška" grep -q "Manifest pro Firefox nejde zapsat" "$T/out"
+check "stávající instalace zůstala" test -f "$D/znacka" -a -x "$D/libresdat-host"
+check "žádné dočasné adresáře" no_leftovers "$H/.local/share"
+check "cizí *.json.tmp nedotčený" grep -q cizi "$M/cizi.json.tmp"
+check "manifest dál platný" test "$(manifest_path "$H")" = "$D/libresdat-host"
+check "host se dál spustí" host_starts "$H" "$D"
+
 echo "== tabulátor v cestě"
 H=$T/"s	tabulatorem"
 if run_install "$H" env; then fail "měla selhat"; else ok "selhala"; fi
@@ -133,6 +149,29 @@ check "nastavení pryč" test ! -e "$X/config/libresdat"
 check "log pryč" test ! -e "$X/state/libresdat"
 check "manifesty pryč" test -z "$(ls -A "$H/.mozilla/native-messaging-hosts")"
 set --
+
+echo "== odinstalace bez secret-tool ověří klíčenku (N5)"
+# PATH jen s nástroji, které odinstalace potřebuje, a s náhradním gdbus: secret-tool chybí.
+B=$T/bin-bez-secret-tool
+mkdir -p "$B"
+for t in rm readlink dirname; do ln -s "$(command -v $t)" "$B/$t"; done
+uninstall_with_gdbus() { # <tělo náhradního gdbus>
+    printf '#!/bin/sh\n%s\n' "$1" > "$B/gdbus" && chmod 755 "$B/gdbus"
+    H=$T/odinstalace-n5
+    run_install "$H" env >/dev/null || fail "instalace selhala"
+    HOME=$H PATH=$B /bin/sh "$H/.local/share/libresdat/install.sh" --uninstall >"$T/out" 2>&1 || fail "--uninstall selhal"
+}
+uninstall_with_gdbus "echo \"([objectpath '/org/freedesktop/secrets/collection/login/1'], @ao [])\""
+check "nalezené heslo ohlášeno" grep -q "v klíčence zůstala" "$T/out"
+uninstall_with_gdbus "exit 1"
+check "nemožnost ověření ohlášena" grep -q "nejde ověřit" "$T/out"
+rm -f "$B/gdbus"
+H=$T/odinstalace-n5
+run_install "$H" env >/dev/null || fail "instalace selhala"
+HOME=$H PATH=$B /bin/sh "$H/.local/share/libresdat/install.sh" --uninstall >"$T/out" 2>&1 || fail "--uninstall selhal"
+check "bez gdbus: nemožnost ověření ohlášena" grep -q "nejde ověřit" "$T/out"
+uninstall_with_gdbus "echo '(@ao [], @ao [])'"
+check "prázdná klíčenka" grep -q "nezůstala žádná hesla" "$T/out"
 
 echo "== bez Javy"
 H=$T/bez-javy

@@ -194,8 +194,10 @@ final class CertStore {
                                     + (left == Keyring.Presence.FOUND
                                             ? "uložené heslo k němu se z klíčenky nepodařilo smazat.\n"
                                             : "nejde ověřit, že uložené heslo k němu z klíčenky zmizelo.\n")
-                                    + "Zkontrolujte to v aplikaci pro správu hesel, nebo heslo smažte příkazem:\n\n"
-                                    + Keyring.manualClearCommand(path));
+                                    + (Keyring.available()
+                                            ? "Zkontrolujte to v aplikaci pro správu hesel, nebo heslo smažte příkazem:\n\n"
+                                                    + Keyring.manualClearCommand(path)
+                                            : "Zkontrolujte to a heslo smažte v aplikaci pro správu hesel."));
                         }
                     });
             if (choice == null) {

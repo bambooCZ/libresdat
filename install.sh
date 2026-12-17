@@ -38,19 +38,20 @@ uninstall() {
     rm -f "$MANIFEST_DIR/rocks.mrvik.libresdat.json" "$MANIFEST_DIR/rocks.mrvik.libresdat.dev.json" \
         "$MANIFEST_DIR/libresdat.json"
     echo "Odstraněno: $DEST, $CONFIG_DIR, $STATE_DIR a manifesty v $MANIFEST_DIR"
+    # Bez secret-tool se nemaže, ale stav se ověří i tak (heslo mohlo zůstat z dřívějška).
     if command -v secret-tool >/dev/null 2>&1; then
         secret-tool clear application libresdat 2>/dev/null || true
-        if command -v gdbus >/dev/null 2>&1; then
-            left=$(keyring_state)
-        else
-            left="nejde ověřit"
-        fi
-        case $left in
-            ne) echo "Hesla LibreSDAT v klíčence smazána." ;;
-            ano) echo "Hesla LibreSDAT z klíčenky smazat nešlo; smažte je v aplikaci pro správu hesel." >&2 ;;
-            *) echo "Jestli jsou hesla LibreSDAT z klíčenky pryč, nejde ověřit; zkontrolujte to v aplikaci pro správu hesel." >&2 ;;
-        esac
     fi
+    if command -v gdbus >/dev/null 2>&1; then
+        left=$(keyring_state)
+    else
+        left="nejde ověřit"
+    fi
+    case $left in
+        ne) echo "V klíčence nezůstala žádná hesla LibreSDAT." ;;
+        ano) echo "Hesla LibreSDAT v klíčence zůstala; smažte je v aplikaci pro správu hesel." >&2 ;;
+        *) echo "Jestli v klíčence nezůstala hesla LibreSDAT, nejde ověřit; zkontrolujte to v aplikaci pro správu hesel." >&2 ;;
+    esac
     echo "Zbývá v about:addons odebrat rozšíření LibreSDAT."
 }
 
@@ -216,11 +217,14 @@ manifests() {
     fi
 }
 
-# Odložená instalace se smaže až po zápisu manifestů; když zápis selže, vrátí se.
+# Odložená instalace se smaže až po zápisu manifestů; když zápis selže, vrátí se. Nejdřív
+# návrat instalace, pak úklid jen vlastních dočasných manifestů; úklid selhat smí.
 if ! manifests 2>/dev/null; then
-    rm -f "$MANIFEST_DIR"/*.json.tmp
-    rm -rf "$DEST"
-    [ -e "$OLD" ] && mv "$OLD" "$DEST"
+    if [ -e "$OLD" ]; then
+        rm -rf "$DEST" && mv "$OLD" "$DEST"
+    fi
+    rm -f "$MANIFEST_DIR/rocks.mrvik.libresdat.json.tmp" \
+        "$MANIFEST_DIR/rocks.mrvik.libresdat.dev.json.tmp" 2>/dev/null || true
     echo "Manifest pro Firefox nejde zapsat do $MANIFEST_DIR, stávající instalace zůstala" >&2
     exit 1
 fi

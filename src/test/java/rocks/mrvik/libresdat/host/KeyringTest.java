@@ -98,6 +98,20 @@ class KeyringTest {
         assertEquals(Keyring.Presence.UNKNOWN, Keyring.clear("/a.p12"), "bez gdbus");
     }
 
+    /** Bez secret-tool se nemaže, ale ověří: nalezené heslo i nemožnost ověření se ohlásí (N5). */
+    @Test
+    void clearWithoutSecretToolStillVerifies() throws Exception {
+        Keyring.tool = null;
+        fakeGdbus("echo \"([objectpath '/org/freedesktop/secrets/collection/login/1'], @ao [])\"");
+        assertEquals(Keyring.Presence.FOUND, Keyring.clear("/a.p12"), "heslo v klíčence zůstalo");
+        fakeGdbus("echo '(@ao [], @ao [])'");
+        assertEquals(Keyring.Presence.ABSENT, Keyring.clear("/a.p12"));
+        fakeGdbus("exit 1");
+        assertEquals(Keyring.Presence.UNKNOWN, Keyring.clear("/a.p12"));
+        Keyring.gdbus = null;
+        assertEquals(Keyring.Presence.UNKNOWN, Keyring.clear("/a.p12"), "bez secret-tool i gdbus");
+    }
+
     /** Smazání i ověření mají jeden společný limit. */
     @Test
     void clearAndVerifyShareOneTimeout() throws Exception {
