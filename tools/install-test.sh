@@ -110,6 +110,17 @@ check "žádné dočasné adresáře" no_leftovers "$H/.local/share"
 check "manifest dál platný" test "$(manifest_path "$H")" = "$D/libresdat-host"
 check "host se dál spustí" host_starts "$H" "$D"
 
+echo "== první instalace, nejde zapsat manifest (nic nezůstane)"
+H=$T/prvni-manifest
+mkdir -p "$H/.mozilla/native-messaging-hosts"
+chmod 500 "$H/.mozilla/native-messaging-hosts"
+if run_install "$H" env; then fail "instalace měla selhat"; else ok "instalace selhala"; fi
+chmod 700 "$H/.mozilla/native-messaging-hosts"
+check "hláška: nic se nenainstalovalo" grep -q "nic se nenainstalovalo" "$T/out"
+check "hláška netvrdí, že instalace zůstala" sh -c '! grep -q "instalace zůstala" "$1"' - "$T/out"
+check "host na disku nezůstal" test ! -e "$H/.local/share/libresdat"
+check "žádné dočasné adresáře" no_leftovers "$H/.local/share"
+
 echo "== adresář na místě dočasného manifestu (N6)"
 H=$T/manifest-adresar
 run_install "$H" env >/dev/null || fail "první instalace selhala"
