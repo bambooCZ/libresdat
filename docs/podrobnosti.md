@@ -53,8 +53,12 @@ pevného ID od I.CA, takže by naše rozšíření nenašla.
 `install.sh` zkopíruje host do `~/.local/share/libresdat/` a zaregistruje ho ve Firefoxu
 (`~/.mozilla/native-messaging-hosts/rocks.mrvik.libresdat.json`). Root ani internet nepotřebuje.
 Manifest verze 0.1.8 a starších (`libresdat.json`) smaže, takže staré rozšíření se
-k novému hostu nepřipojí. Rozšíření a host musí být ze stejného vydání, jinak rozšíření
-podpis odmítne a požádá o novou instalaci obou částí.
+k novému hostu nepřipojí. Rozšíření a host si v úvodní zprávě sdělí **verzi protokolu**
+(`LIBRESDAT_PROTOCOL` v `extension/policy.js`, `Version.PROTOCOL` v hostu) a spolupracují,
+jen když je stejná, i když jsou z různých vydání. Jinak rozšíření podpis odmítne a požádá
+o novou instalaci obou částí. Verze protokolu se zvyšuje při každé změně zpráv mezi
+rozšířením a hostem; vydání 0.1.11 a starší verzi protokolu nemají, takže s novějšími
+nespolupracují. Doporučený postup zůstává instalovat obě části z jednoho zipu.
 Knihovna SWT je v zipu ve skrytém adresáři `.swt/` pro x86_64 a aarch64 (arm64);
 `install.sh` nainstaluje tu, která odpovídá architektuře Javy. Nativní knihovny SWT si host
 rozbalí sám při prvním dialogu do `~/.local/share/libresdat/swt-lib/`. Rozbalený adresář jde

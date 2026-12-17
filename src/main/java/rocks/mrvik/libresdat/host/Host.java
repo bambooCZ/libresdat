@@ -156,9 +156,11 @@ final class Host {
     }
 
     /**
-     * Úvodní zpráva od backgroundu rozšíření: {@code {type:"libresdat-hello", origin, extensionVersion}}.
-     * Host odpoví {@code {type:"libresdat-hello", ok, hostVersion}}. Dál pokračuje, jen když je
-     * původ povolený pro toto rozšíření a verze rozšíření je stejná jako verze hostu.
+     * Úvodní zpráva od backgroundu rozšíření:
+     * {@code {type:"libresdat-hello", origin, extensionVersion, protocol}}. Host odpoví
+     * {@code {type:"libresdat-hello", ok, hostVersion, protocol}}. Dál pokračuje, jen když je
+     * původ povolený pro toto rozšíření a verze protokolu je stejná ({@link Version#PROTOCOL});
+     * verze vydání se jen zapíše do logu. Rozšíření bez verze protokolu (0.1.11 a starší) se odmítne.
      * Bez úvodní zprávy host neodpoví nic a skončí.
      */
     private boolean hello(JsonNode msg) throws IOException {
@@ -168,17 +170,21 @@ final class Host {
         }
         String requested = msg.path("origin").asText("");
         boolean originOk = client.allows(requested);
-        boolean versionOk = Version.VERSION.equals(msg.path("extensionVersion").asText(""));
+        JsonNode protocol = msg.path("protocol");
+        boolean versionOk = protocol.isInt() && protocol.intValue() == Version.PROTOCOL;
         if (!originOk) {
             Log.warn("Nepovolený původ stránky, host končí");
         }
         if (!versionOk) {
-            Log.warn("Verze rozšíření se liší od verze hostu " + Version.VERSION + ", host končí");
+            Log.warn("Rozšíření má jinou verzi protokolu než host (" + Version.PROTOCOL + "), host končí");
+        } else if (!Version.VERSION.equals(msg.path("extensionVersion").asText(""))) {
+            Log.info("Rozšíření je z jiného vydání než host " + Version.VERSION + ", protokol stejný");
         }
         ObjectNode reply = channel.mapper().createObjectNode();
         reply.put("type", "libresdat-hello");
         reply.put("ok", originOk && versionOk);
         reply.put("hostVersion", Version.VERSION);
+        reply.put("protocol", Version.PROTOCOL);
         channel.write(reply);
         if (originOk && versionOk) {
             origin = requested;

@@ -27,6 +27,20 @@ const ALLOWED_FUNCTIONS = new Set([
 const ERR_NOT_IMPLEMENTED = 9002;
 
 /**
+ * Verze protokolu mezi rozšířením a hostem (úvodní zpráva libresdat-hello a zprávy po ní).
+ * Rozšíření a host spolupracují, když mají stejnou verzi protokolu, i když jsou z různých
+ * vydání. Zvýšit při každé změně zpráv, které by druhá strana nerozuměla; stejné číslo je
+ * v hostu (Version.PROTOCOL), shodu hlídá test/extension/protocol.test.js.
+ */
+const LIBRESDAT_PROTOCOL = 1;
+
+/** Odpověď hostu na úvodní zprávu: jen se stejnou verzí protokolu a s ok. */
+function nativeHelloAccepted(m) {
+  return isPlainObject(m) && m.type === "libresdat-hello" && m.ok === true
+    && m.protocol === LIBRESDAT_PROTOCOL;
+}
+
+/**
  * Původ stránky za portem, nebo null, pokud port nesmí podpisové rozhraní používat:
  * jiné jméno portu, jiné rozšíření, jiný než hlavní rámec, nebo původ mimo seznam
  * (včetně jiného schématu a portu).

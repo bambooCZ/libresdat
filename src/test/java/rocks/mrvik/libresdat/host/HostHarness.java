@@ -27,6 +27,7 @@ final class HostHarness {
         msg.put("type", "libresdat-hello");
         msg.put("origin", origin);
         msg.put("extensionVersion", Version.VERSION);
+        msg.put("protocol", Version.PROTOCOL);
         return msg;
     }
 
