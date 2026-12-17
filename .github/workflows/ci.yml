@@ -38,6 +38,11 @@ jobs:
       - name: Sestavení a testy
         run: mvn -B verify
 
+      - name: Vnořené knihovny v SBOM (P2-13)
+        run: |
+          tools/sbom-nested.sh target/libresdat-sbom.json
+          tools/sbom-nested.sh --check target/libresdat-sbom.json
+
       # Licence (P1-14): původní JARy → tary v licences/ → výsledný JAR a ZIP, pak
       # negativní testy, že kontrola chybějící nebo změněné soubory opravdu odhalí.
       - name: Kontrola licencí

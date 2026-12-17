@@ -141,7 +141,12 @@ Verze SWT je jen v `pom.xml` (`swt.version`); release přibalí SWT z `target/sw
 **SBOM.** Ke každému vydání je přiložený `libresdat-sbom.json` (CycloneDX): seznam všech
 knihoven, které vydání šíří, včetně těch uvnitř `libresdat-host.jar` a SWT, s verzemi,
 otisky a licencemi. Vzniká při sestavení (`cyclonedx-maven-plugin`, `target/libresdat-sbom.json`);
-podle něj se dá zjistit, zda se vydání týká chyba v některé knihovně.
+podle něj se dá zjistit, zda se vydání týká chyba v některé knihovně. Knihovny, které autor
+jiné knihovny zabalil přímo do jejího JARu (Woodstox: MSV, ISO RELAX, RELAX NG Datatype;
+Jackson: FastDoubleParser), Maven nevidí; doplní je `tools/sbom-nested.sh` jako komponenty
+vnořené pod daný JAR, podle `META-INF/maven/…/pom.properties` a podle `maven-shade-plugin`
+v `pom.xml`, který autor do JARu přibalil. CI i release ověří (`--check`), že v SBOM jsou
+všechny takto nalezené. Knihovnu zabalenou úplně beze stopy tímto najít nejde.
 
 **Ověření staženého ZIPu:**
 
