@@ -103,6 +103,11 @@ jobs:
       - name: Sestavení a testy hostu
         run: mvn -B verify
 
+      - name: Vnořené knihovny v SBOM (P2-13)
+        run: |
+          tools/sbom-nested.sh target/libresdat-sbom.json
+          tools/sbom-nested.sh --check target/libresdat-sbom.json
+
       - name: Rozšíření (přesné verze z package-lock.json)
         run: |
           npm ci --ignore-scripts --no-audit --no-fund

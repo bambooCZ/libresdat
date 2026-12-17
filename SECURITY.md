@@ -30,8 +30,9 @@ hesla ani PINy.
 ## Seznam knihoven
 
 Ke každému vydání je přiložený `libresdat-sbom.json` (SBOM ve formátu CycloneDX): seznam
-všech knihoven, které vydání obsahuje, s verzemi a otisky. Podle něj zjistíte, zda se vás
-týká zranitelnost v některé z nich.
+knihoven, které vydání obsahuje, s verzemi a otisky, včetně knihoven zabalených uvnitř
+jiných knihoven, pokud po sobě v JARu nechaly stopu (`pom.properties` nebo `maven-shade-plugin`
+v přibaleném `pom.xml`). Podle něj zjistíte, zda se vás týká zranitelnost v některé z nich.
 
 ## Stažení vadného vydání
 
