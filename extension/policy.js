@@ -29,7 +29,8 @@ const ERR_NOT_IMPLEMENTED = 9002;
 /**
  * Verze protokolu mezi rozšířením a hostem (úvodní zpráva libresdat-hello a zprávy po ní).
  * Rozšíření a host spolupracují, když mají stejnou verzi protokolu, i když jsou z různých
- * vydání. Zvýšit při každé změně zpráv, které by druhá strana nerozuměla; stejné číslo je
+ * vydání. Zvýšit při každé změně zpráv, které by druhá strana nerozuměla, a při bezpečnostní
+ * opravě, která se má vynutit i druhé straně (starší pak spolupráci odmítne); stejné číslo je
  * v hostu (Version.PROTOCOL), shodu hlídá test/extension/protocol.test.js.
  */
 const LIBRESDAT_PROTOCOL = 1;
