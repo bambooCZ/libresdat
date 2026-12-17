@@ -6,13 +6,18 @@
 # změna závislosti vždy obsahuje posouzení licence (licences/README.md).
 version: 2
 updates:
+  # npm jsou jen vývojové nástroje (web-ext pro lint a sestavení XPI), do XPI ani ZIPu
+  # se nic z node_modules nedostane. Proto bez pravidelných aktualizací verzí
+  # (open-pull-requests-limit: 0); bezpečnostní opravy chodí dál podle upozornění,
+  # u nichž se zranitelnosti nízké a střední závažnosti v npm zavírají pravidlem
+  # Dependabotu v nastavení repozitáře (yml závažnost filtrovat neumí).
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
-    groups:
-      npm:
-        patterns: ["*"]
+    open-pull-requests-limit: 0
+    allow:
+      - dependency-type: development
 
   - package-ecosystem: maven
     directory: /
