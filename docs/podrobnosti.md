@@ -248,6 +248,11 @@ výjimek, jiné certifikáty ani hesla.
   kvalifikovaný status podle důvěryhodného seznamu EU ani registraci certifikátu v SDAT.
   To ověřuje SDAT a za pravidla konkrétního výkazu odpovídá vykazující osoba.
 
+**Ověření podpisu** (`IcsxXadesVerifyHashDetached`, SDAT ho volá hned po podpisu) je kontrola
+integrity, ne důvěry: podpis musí matematicky sedět a pokrývat právě dodaná data. V dokumentu
+musí být právě jeden podpis s právě jednou referencí na oddělená data; XML se čte bez DOCTYPE
+a nic se při tom nestahuje. Profil podpisu se nevyžaduje.
+
 Stránka dostává ke kódům chyb jen pevné texty (`IcsxGetErrorMessage`), žádné texty výjimek
 ani cesty; podrobnosti jsou jen v místním logu. `GetOsVersion` vrací jen „Linux“.
 
