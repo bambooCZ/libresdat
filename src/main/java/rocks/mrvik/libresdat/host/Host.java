@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 
 /**
@@ -238,11 +239,23 @@ final class Host {
         sendResponse(id, call);
     }
 
+    /** Známé názvy pro log (Log.known): typy zpráv, direktivy a funkce, které host obsluhuje. */
+    static final Set<String> KNOWN_NAMES = Set.of("call", "confirm", "directive", "close",
+            "InitHost", "IcsxInitializeLibrary", "IcsxLogClear",
+            "IcsxFinalizeLibrary", "LoadLibrary", "GetNativeHostVersion",
+            "GetOsVersion", "IcsxGetAbout", "IcsxGetErrorMessage",
+            "GetHostErrorString", "IcsxCertificateLoadUserKeyStore", "IcsxCertificateLoadUserKeyStoreJSON",
+            "IcsxCertificateLoadUserKeyStoreSN", "IcsxCertificateLoadAndListUserKeyStoreJSON", "IcsxCertificateEnumerateStore",
+            "IcsxCertificateGetValue", "IcsxSignerSetCertificate", "IcsxSignerGetCertificate",
+            "IcsxContentLoad", "IcsxContentLoadJSON", "IcsxContentLoadUpdate",
+            "IcsxGetContent", "IcsxGetSignature", "IcsxXadesSignDetached",
+            "IcsxXadesVerifyHashDetached");
+
     private static String describeIdentifier(JsonNode node) {
         if (!node.isTextual()) {
             return "(" + node.getNodeType() + ")";
         }
-        return Log.identifier(node.textValue());
+        return Log.known(node.textValue(), KNOWN_NAMES);
     }
 
     private void dispatch(String name, JsonNode in, List<Object> out) throws HostException {

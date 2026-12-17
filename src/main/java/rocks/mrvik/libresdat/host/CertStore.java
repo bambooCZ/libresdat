@@ -186,8 +186,12 @@ final class CertStore {
                     i -> {
                         String path = sources.get(i).path();
                         config.removePkcs12(path);
-                        Keyring.clear(path);
                         Log.info("Soubor s certifikátem odebrán ze seznamu");
+                        if (!Keyring.clear(path)) {
+                            Dialogs.error("Soubor je odebraný ze seznamu, ale uložené heslo k němu se z klíčenky\n"
+                                    + "nepodařilo smazat. Smažte ho ručně v aplikaci pro správu hesel,\n"
+                                    + "nebo příkazem:\n\n" + Keyring.manualClearCommand(path));
+                        }
                     });
             if (choice == null) {
                 throw new HostException(HostException.CANCELLED, "Výběr certifikátu zrušen");
@@ -475,7 +479,10 @@ final class CertStore {
         boolean staleSaved = saved != null;
         Pkcs11SignatureToken[] opened = {null};
         char[][] good = {null};
-        Dialogs.Outcome outcome = Dialogs.password("Heslo k úložišti " + source.shortLabel() + ":",
+        Dialogs.Outcome outcome = Dialogs.password("Heslo k úložišti " + source.shortLabel() + ":\n"
+                + "Je to hlavní heslo celého úložiště; u profilu Firefoxu nebo Thunderbirdu chrání\n"
+                + "i uložená hesla. Uložením do klíčenky ho zpřístupníte každému programu,\n"
+                + "který klíčenku odemkne.",
                 Keyring.available(), staleSaved ? "Heslo uložené v klíčence už nesedí. Zadejte ho znovu." : null,
                 staleSaved, password -> {
                     boolean[] loginAsked = {false};
