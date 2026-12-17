@@ -177,7 +177,17 @@ podpis po odeslání ověřuje SDAT.
 **Hesla v klíčence.** Ukládají se přes `secret-tool` z libsecret (GNOME Keyring, KWallet,
 KeePassXC), jen pro `.p12` a NSS, a jen heslo, které zdroj skutečně otevřelo. Když heslo
 v klíčence přestane sedět, dialog to řekne a nové heslo staré nahradí. Bez `secret-tool`
-se zaškrtávátko nezobrazí.
+se zaškrtávátko nezobrazí. Každé volání `secret-tool` má limit 30 s, zaseknutá klíčenka
+host nezablokuje. *Odebrat soubor* heslo z klíčenky smaže a ověří, že tam už není; když se
+smazat nepodaří, dialog to řekne i s příkazem pro ruční smazání.
+
+**Heslo k úložišti NSS** (certifikáty Firefoxu, Thunderbirdu, `~/.pki/nssdb`) je hlavní
+heslo celého úložiště; u profilu prohlížeče chrání i uložená hesla webů. Kdo ho uloží
+do klíčenky, zpřístupní ho každému programu, který klíčenku odemkne. Dialog na to upozorní.
+
+**Konfigurace** (`~/.config/libresdat/`) je čitelná jen pro vlastníka (0600 v adresáři
+0700). Zapisuje se pod zámkem a atomicky, takže dva současně běžící hosty (dvě karty SDAT)
+si změny nepřepíšou.
 
 **Sdílené úložiště NSS:**
 
@@ -365,8 +375,10 @@ Host zapisuje stručnou diagnostiku do `~/.local/state/libresdat/diagnostics.log
 i konzole prohlížeče (`Ctrl+Shift+J`). Zapisuje názvy funkcí a direktiv,
 návratové kódy, kategorie chyb a velikosti dat. U chyb navíc místo v kódu, kde vznikla
 (třídy výjimek a zásobník volání, bez jejich zpráv). Názvy ze stránky se zapisují
-pouze ve formátu krátkého identifikátoru. Nepoužívají se hodnoty parametrů ani
-texty výjimek. Návratový kód `9002` označuje dosud nepodporovanou funkci.
+jen ze slovníku funkcí, které host zná; neznámý název jen tehdy, když má tvar jména
+funkce I.CA (`Icsx…`), jinak jen jeho délka. Nepoužívají se hodnoty parametrů ani
+texty výjimek. Log je čitelný jen pro vlastníka (soubor 0600 v adresáři 0700); nad 1 MB
+se přesune na `diagnostics.log.1`, takže zabírá nejvýš asi 2 MB. Návratový kód `9002` označuje dosud nepodporovanou funkci.
 K hlášení přiložte řádek se spuštěním LibreSDAT a řádky okolo chyby. Hlášení zranitelností patří do
 [soukromého formuláře](../SECURITY.md).
 

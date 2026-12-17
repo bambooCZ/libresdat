@@ -3,9 +3,14 @@ package rocks.mrvik.libresdat.host;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,6 +18,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
@@ -89,8 +95,20 @@ final class Config {
         Path base = (xdg != null && !xdg.isEmpty())
                 ? Path.of(xdg)
                 : Path.of(System.getProperty("user.home"), ".config");
-        Config c = new Config(base.resolve("libresdat").resolve("libresdat.properties"));
+        return at(base.resolve("libresdat").resolve("libresdat.properties"));
+    }
+
+    /** Konfigurace z daného souboru (testy). */
+    static Config at(Path file) {
+        Config c = new Config(file);
         if (Files.isRegularFile(c.file)) {
+            try {
+                // Soubor a adresář z dřívější verze mohly vzniknout čitelné pro ostatní.
+                Files.setPosixFilePermissions(c.file, Log.PRIVATE_FILE);
+                Files.setPosixFilePermissions(c.file.getParent(), Log.PRIVATE_DIR);
+            } catch (IOException | UnsupportedOperationException e) {
+                Log.warn("Oprávnění konfigurace nejde utáhnout");
+            }
             try (Reader r = Files.newBufferedReader(c.file, StandardCharsets.UTF_8)) {
                 c.props.load(r);
             } catch (IOException e) {
@@ -225,31 +243,67 @@ final class Config {
 
     void addPkcs12(Path p12) {
         String path = p12.toAbsolutePath().toString();
-        if (props.containsValue(path)) {
-            return;
-        }
-        int n = 1;
-        while (props.containsKey("pkcs12." + n)) {
-            n++;
-        }
-        props.setProperty("pkcs12." + n, path);
-        save();
+        update(p -> {
+            if (p.containsValue(path)) {
+                return;
+            }
+            int n = 1;
+            while (p.containsKey("pkcs12." + n)) {
+                n++;
+            }
+            p.setProperty("pkcs12." + n, path);
+        });
     }
 
     void removePkcs12(String path) {
-        props.stringPropertyNames().stream()
-                .filter(k -> k.startsWith("pkcs12.") && props.getProperty(k).trim().equals(path))
-                .forEach(props::remove);
-        save();
+        update(p -> p.stringPropertyNames().stream()
+                .filter(k -> k.startsWith("pkcs12.") && p.getProperty(k).trim().equals(path))
+                .forEach(p::remove));
     }
 
-    private void save() {
+    /**
+     * Změna konfigurace bez ztráty souběžné změny z jiného hostu (dvě karty SDAT): pod
+     * zámkem souboru .lock se konfigurace znovu načte, změní a zapíše do dočasného souboru,
+     * který atomicky nahradí původní. Adresář 0700, soubory 0600.
+     */
+    private void update(Consumer<Properties> change) {
+        synchronized (WRITE_LOCK) {
+            updateLocked(change);
+        }
+    }
+
+    /** Zámek souboru vylučuje jiné procesy, ne vlákna téže JVM; ta vylučuje WRITE_LOCK. */
+    private static final Object WRITE_LOCK = new Object();
+
+    private void updateLocked(Consumer<Properties> change) {
+        Path dir = file.getParent();
         try {
-            Files.createDirectories(file.getParent());
-            try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-                props.store(w, "LibreSDAT");
+            Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(Log.PRIVATE_DIR));
+            try (FileChannel lockFile = FileChannel.open(dir.resolve(".lock"),
+                    Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE),
+                    PosixFilePermissions.asFileAttribute(Log.PRIVATE_FILE));
+                    FileLock lock = lockFile.lock()) {
+                Properties current = new Properties();
+                if (Files.isRegularFile(file)) {
+                    try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                        current.load(r);
+                    }
+                }
+                change.accept(current);
+                Path tmp = Files.createTempFile(dir, file.getFileName().toString(), ".tmp",
+                        PosixFilePermissions.asFileAttribute(Log.PRIVATE_FILE));
+                try {
+                    try (Writer w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+                        current.store(w, "LibreSDAT");
+                    }
+                    Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(tmp);
+                }
+                props.clear();
+                props.putAll(current);
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Log.error("Nelze uložit konfiguraci", e);
         }
     }

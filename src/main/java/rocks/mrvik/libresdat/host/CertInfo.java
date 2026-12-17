@@ -22,6 +22,8 @@ final class CertInfo {
         "DAYS_TO_NOTAFTER", "NOTBEFORE", "NOTAFTER", "SHA1_HASH_HEX", "QUALIFIED", "QUALIFIED_ON_QSCD",
         "IK_MPSV", "CHECK_SHA256_SUPPORT", "ICA_CARD_NUMBER",
     };
+    private static final java.util.Set<String> PART_NAMES = java.util.Arrays.stream(PARTS)
+            .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     private static final String OID_QC_STATEMENTS = "1.3.6.1.5.5.7.1.3";
     /** QcCompliance (ETSI EN 319 412-5): certifikát vydaný jako kvalifikovaný. */
@@ -98,7 +100,7 @@ final class CertInfo {
             case "QUALIFIED_ON_QSCD":
                 return isQualifiedOnQscd(cert) ? "1" : "0";
             default:
-                Log.warn("Neznámá položka certifikátu: " + Log.identifier(name));
+                Log.warn("Neznámá položka certifikátu: " + Log.known(name, PART_NAMES));
                 return "";
         }
     }
