@@ -191,6 +191,8 @@ se zaškrtávátko nezobrazí. Každé volání `secret-tool` má limit 30 s, za
 host nezablokuje; smazání i jeho ověření mají jeden společný limit. *Odebrat soubor* heslo
 z klíčenky smaže a ověří přímo u služby Secret Service (`gdbus` z GLib), že tam už není.
 Když heslo zůstalo, nebo když to ověřit nejde, dialog to řekne i s příkazem pro ruční smazání.
+Bez `secret-tool` se nemaže, ale ověří se i tak: heslo uložené dřív se ohlásí. Stejně
+postupuje `install.sh --uninstall`.
 
 **Heslo k úložišti NSS** (certifikáty Firefoxu, Thunderbirdu, `~/.pki/nssdb`) je hlavní
 heslo celého úložiště; u profilu prohlížeče chrání i uložená hesla webů. Kdo ho uloží
