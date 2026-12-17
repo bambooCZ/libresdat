@@ -185,8 +185,12 @@ if [ -e "$DEST" ]; then
     mv "$DEST" "$OLD"
 fi
 if ! mv "$NEW" "$DEST"; then
-    [ -e "$OLD" ] && mv "$OLD" "$DEST"
-    echo "Instalaci do $DEST nejde dokončit, stávající instalace zůstala" >&2
+    if [ -e "$OLD" ]; then
+        mv "$OLD" "$DEST"
+        echo "Instalaci do $DEST nejde dokončit, stávající instalace zůstala" >&2
+    else
+        echo "Instalaci do $DEST nejde dokončit, nic se nenainstalovalo" >&2
+    fi
     exit 1
 fi
 
@@ -217,15 +221,20 @@ manifests() {
     fi
 }
 
-# Odložená instalace se smaže až po zápisu manifestů; když zápis selže, vrátí se. Nejdřív
-# návrat instalace, pak úklid jen vlastních dočasných manifestů; úklid selhat smí.
+# Odložená instalace se smaže až po zápisu manifestů; když zápis selže, vrátí se. Při první
+# instalaci odložená není: nová se smaže, aby na disku nezůstal host bez manifestu. Nejdřív
+# instalace, pak úklid jen vlastních dočasných manifestů; úklid selhat smí.
 if ! manifests 2>/dev/null; then
     if [ -e "$OLD" ]; then
         rm -rf "$DEST" && mv "$OLD" "$DEST"
+        kept="stávající instalace zůstala"
+    else
+        rm -rf "$DEST"
+        kept="nic se nenainstalovalo"
     fi
     rm -f "$MANIFEST_DIR/rocks.mrvik.libresdat.json.tmp" \
         "$MANIFEST_DIR/rocks.mrvik.libresdat.dev.json.tmp" 2>/dev/null || true
-    echo "Manifest pro Firefox nejde zapsat do $MANIFEST_DIR, stávající instalace zůstala" >&2
+    echo "Manifest pro Firefox nejde zapsat do $MANIFEST_DIR, $kept" >&2
     exit 1
 fi
 rm -rf "$OLD"
