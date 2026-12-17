@@ -57,7 +57,8 @@ k novému hostu nepřipojí. Rozšíření a host si v úvodní zprávě sdělí
 (`LIBRESDAT_PROTOCOL` v `extension/policy.js`, `Version.PROTOCOL` v hostu) a spolupracují,
 jen když je stejná, i když jsou z různých vydání. Jinak rozšíření podpis odmítne a požádá
 o novou instalaci obou částí. Verze protokolu se zvyšuje při každé změně zpráv mezi
-rozšířením a hostem; vydání 0.1.11 a starší verzi protokolu nemají, takže s novějšími
+rozšířením a hostem a také při bezpečnostní opravě, která se má vynutit i druhé straně
+(starší rozšíření nebo host pak spolupráci odmítne); vydání 0.1.11 a starší verzi protokolu nemají, takže s novějšími
 nespolupracují. Doporučený postup zůstává instalovat obě části z jednoho zipu.
 Knihovna SWT je v zipu ve skrytém adresáři `.swt/` pro x86_64 a aarch64 (arm64);
 `install.sh` nainstaluje tu, která odpovídá architektuře Javy. Nativní knihovny SWT si host
@@ -182,8 +183,9 @@ podpis po odeslání ověřuje SDAT.
 KeePassXC), jen pro `.p12` a NSS, a jen heslo, které zdroj skutečně otevřelo. Když heslo
 v klíčence přestane sedět, dialog to řekne a nové heslo staré nahradí. Bez `secret-tool`
 se zaškrtávátko nezobrazí. Každé volání `secret-tool` má limit 30 s, zaseknutá klíčenka
-host nezablokuje. *Odebrat soubor* heslo z klíčenky smaže a ověří, že tam už není; když se
-smazat nepodaří, dialog to řekne i s příkazem pro ruční smazání.
+host nezablokuje; smazání i jeho ověření mají jeden společný limit. *Odebrat soubor* heslo
+z klíčenky smaže a ověří přímo u služby Secret Service (`gdbus` z GLib), že tam už není.
+Když heslo zůstalo, nebo když to ověřit nejde, dialog to řekne i s příkazem pro ruční smazání.
 
 **Heslo k úložišti NSS** (certifikáty Firefoxu, Thunderbirdu, `~/.pki/nssdb`) je hlavní
 heslo celého úložiště; u profilu prohlížeče chrání i uložená hesla webů. Kdo ho uloží
@@ -278,7 +280,8 @@ výjimek, jiné certifikáty ani hesla.
 
 **Ověření podpisu** (`IcsxXadesVerifyHashDetached`, SDAT ho volá hned po podpisu) je kontrola
 integrity, ne důvěry: podpis musí matematicky sedět a pokrývat právě dodaná data. V dokumentu
-musí být právě jeden podpis s právě jednou referencí na oddělená data; XML se čte bez DOCTYPE
+musí být právě jeden podpis s právě jedním `SignedInfo`, právě jednou referencí na oddělená
+data a právě jednou referencí na `SignedProperties` tohoto podpisu; XML se čte bez DOCTYPE
 a nic se při tom nestahuje. Profil podpisu se nevyžaduje.
 
 Stránka dostává ke kódům chyb jen pevné texty (`IcsxGetErrorMessage`), žádné texty výjimek
@@ -382,8 +385,7 @@ Host zapisuje stručnou diagnostiku do `~/.local/state/libresdat/diagnostics.log
 i konzole prohlížeče (`Ctrl+Shift+J`). Zapisuje názvy funkcí a direktiv,
 návratové kódy, kategorie chyb a velikosti dat. U chyb navíc místo v kódu, kde vznikla
 (třídy výjimek a zásobník volání, bez jejich zpráv). Názvy ze stránky se zapisují
-jen ze slovníku funkcí, které host zná; neznámý název jen tehdy, když má tvar jména
-funkce I.CA (`Icsx…`), jinak jen jeho délka. Nepoužívají se hodnoty parametrů ani
+jen ze slovníku funkcí, které host zná, jinak jen délka názvu. Nepoužívají se hodnoty parametrů ani
 texty výjimek. Log je čitelný jen pro vlastníka (soubor 0600 v adresáři 0700); nad 1 MB
 se přesune na `diagnostics.log.1`, takže zabírá nejvýš asi 2 MB. Návratový kód `9002` označuje dosud nepodporovanou funkci.
 K hlášení přiložte řádek se spuštěním LibreSDAT a řádky okolo chyby. Hlášení zranitelností patří do

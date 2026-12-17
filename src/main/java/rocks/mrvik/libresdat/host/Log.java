@@ -25,7 +25,6 @@ import java.util.regex.Pattern;
 final class Log {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
-    private static final Pattern ICA_FUNCTION = Pattern.compile("^Icsx[A-Z][A-Za-z0-9]{0,60}$");
     private static final long MAX_SIZE = 1024 * 1024;
     static final Set<PosixFilePermission> PRIVATE_DIR = PosixFilePermissions.fromString("rwx------");
     static final Set<PosixFilePermission> PRIVATE_FILE = PosixFilePermissions.fromString("rw-------");
@@ -75,19 +74,12 @@ final class Log {
         write("ERROR", sb.toString());
     }
 
-    /**
-     * Název ze stránky pro log: jen ze známého slovníku. Neznámý název se zapíše, jen když
-     * má tvar jména funkce I.CA (aby šlo zjistit, kterou funkci stránka chce a LibreSDAT ji
-     * neumí), jinak jen jeho délka.
-     */
+    /** Název ze stránky pro log: jen ze známého slovníku, jinak jen jeho délka (P2-15). */
     static String known(String text, Set<String> vocabulary) {
         if (vocabulary.contains(text)) {
             return text;
         }
-        if (ICA_FUNCTION.matcher(text).matches()) {
-            return "neznámé " + text;
-        }
-        return "(neznámý text, " + text.length() + " znaků)";
+        return "(neznámý název, " + text.length() + " znaků)";
     }
 
     /** Před zápisem: adresář 0700, soubor 0600, nad 1 MB se starý log přesune na .1. */

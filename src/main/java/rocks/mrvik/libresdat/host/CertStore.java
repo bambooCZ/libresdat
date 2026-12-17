@@ -188,10 +188,14 @@ final class CertStore {
                         String path = sources.get(i).path();
                         config.removePkcs12(path);
                         Log.info("Soubor s certifikátem odebrán ze seznamu");
-                        if (!Keyring.clear(path)) {
-                            Dialogs.error("Soubor je odebraný ze seznamu, ale uložené heslo k němu se z klíčenky\n"
-                                    + "nepodařilo smazat. Smažte ho ručně v aplikaci pro správu hesel,\n"
-                                    + "nebo příkazem:\n\n" + Keyring.manualClearCommand(path));
+                        Keyring.Presence left = Keyring.clear(path);
+                        if (left != Keyring.Presence.ABSENT) {
+                            Dialogs.error("Soubor je odebraný ze seznamu, ale "
+                                    + (left == Keyring.Presence.FOUND
+                                            ? "uložené heslo k němu se z klíčenky nepodařilo smazat.\n"
+                                            : "nejde ověřit, že uložené heslo k němu z klíčenky zmizelo.\n")
+                                    + "Zkontrolujte to v aplikaci pro správu hesel, nebo heslo smažte příkazem:\n\n"
+                                    + Keyring.manualClearCommand(path));
                         }
                     });
             if (choice == null) {

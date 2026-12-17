@@ -38,10 +38,10 @@ class LogTest {
     void namesFromPageOnlyFromVocabulary() {
         Set<String> vocabulary = Set.of("IcsxGetAbout");
         assertEquals("IcsxGetAbout", Log.known("IcsxGetAbout", vocabulary));
-        assertEquals("neznámé IcsxNovaFunkce", Log.known("IcsxNovaFunkce", vocabulary));
+        assertEquals("(neznámý název, 14 znaků)", Log.known("IcsxNovaFunkce", vocabulary), "ani tvar jména funkce I.CA");
         String hidden = Log.known("Jan Novák, rodné číslo", vocabulary);
         assertFalse(hidden.contains("Novák"), hidden);
-        assertEquals("(neznámý text, 22 znaků)", hidden);
-        assertFalse(Log.known("Icsx<script>", vocabulary).contains("<"), "jen tvar jména funkce");
+        assertEquals("(neznámý název, 22 znaků)", hidden);
+        assertFalse(Log.known("Icsx<script>", vocabulary).contains("Icsx"), "jen ze slovníku");
     }
 }

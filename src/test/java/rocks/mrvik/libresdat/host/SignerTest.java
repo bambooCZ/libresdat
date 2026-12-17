@@ -156,6 +156,39 @@ class SignerTest {
         }
     }
 
+    /** Druhé SignedInfo v podpisu (P2-15). */
+    @Test
+    void secondSignedInfoIsRejected() {
+        String xml = new String(signature, StandardCharsets.UTF_8);
+        int start = xml.indexOf("<ds:SignedInfo");
+        int end = xml.indexOf("</ds:SignedInfo>", start) + "</ds:SignedInfo>".length();
+        byte[] changed = (xml.substring(0, end) + xml.substring(start, end) + xml.substring(end))
+                .getBytes(StandardCharsets.UTF_8);
+        HostException e = assertThrows(HostException.class, () -> Signer.verifyDetached(DATA, changed));
+        assertTrue(e.getMessage().contains("právě jedno SignedInfo"), e.getMessage());
+    }
+
+    /** Reference na SignedProperties musí mířit na SignedProperties tohoto podpisu (P2-15). */
+    @Test
+    void signedPropertiesReferenceMustHitSignedProperties() {
+        String xml = new String(signature, StandardCharsets.UTF_8);
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("Type=\"http://uri.etsi.org/01903#SignedProperties\" URI=\"#([^\"]+)\"").matcher(xml);
+        if (!m.find()) {
+            m = java.util.regex.Pattern.compile("URI=\"#([^\"]+)\"[^>]*Type=\"http://uri.etsi.org/01903#SignedProperties\"")
+                    .matcher(xml);
+            assertTrue(m.find(), "podpis má referenci na SignedProperties");
+        }
+        String id = m.group(1);
+        byte[] wrongTarget = xml.replace("URI=\"#" + id + "\"", "URI=\"#jine-id\"").getBytes(StandardCharsets.UTF_8);
+        HostException e = assertThrows(HostException.class, () -> Signer.verifyDetached(DATA, wrongTarget));
+        assertTrue(e.getMessage().contains("SignedProperties"), e.getMessage());
+        // Reference bez typu SignedProperties na vnitřní obsah se odmítne jinde (uvnitř dokumentu).
+        byte[] noProperties = xml.replace("Type=\"http://uri.etsi.org/01903#SignedProperties\"", "")
+                .getBytes(StandardCharsets.UTF_8);
+        assertThrows(HostException.class, () -> Signer.verifyDetached(DATA, noProperties));
+    }
+
     /** Parametry, které ČNB požaduje: XAdES Baseline-B, detached, SHA-256. */
     @Test
     void signatureHasParametersRequiredBySdat() {

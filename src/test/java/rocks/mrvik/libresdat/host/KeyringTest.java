@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,17 +22,20 @@ class KeyringTest {
     Path dir;
 
     private String savedTool;
+    private String savedGdbus;
     private long savedTimeout;
 
     @BeforeEach
     void save() {
         savedTool = Keyring.tool;
+        savedGdbus = Keyring.gdbus;
         savedTimeout = Keyring.timeoutSeconds;
     }
 
     @AfterEach
     void restore() {
         Keyring.tool = savedTool;
+        Keyring.gdbus = savedGdbus;
         Keyring.timeoutSeconds = savedTimeout;
     }
 
@@ -47,6 +51,16 @@ class KeyringTest {
                 + "esac\n");
         Files.setPosixFilePermissions(tool, PosixFilePermissions.fromString("rwx------"));
         Keyring.tool = tool.toString();
+        fakeGdbus("[ -s '" + store + "' ] && echo \"([objectpath '/org/freedesktop/secrets/collection/login/1'], @ao [])\""
+                + " || echo '(@ao [], @ao [])'");
+    }
+
+    /** Náhradní gdbus (SearchItems) s daným tělem skriptu. */
+    private void fakeGdbus(String body) throws Exception {
+        Path gdbus = dir.resolve("gdbus");
+        Files.writeString(gdbus, "#!/bin/sh\n" + body + "\n");
+        Files.setPosixFilePermissions(gdbus, PosixFilePermissions.fromString("rwx------"));
+        Keyring.gdbus = gdbus.toString();
     }
 
     @Test
@@ -54,7 +68,7 @@ class KeyringTest {
         fakeTool(true);
         assertTrue(Keyring.store("/a.p12", "test", "heslo".toCharArray()));
         assertArrayEquals("heslo".toCharArray(), Keyring.lookup("/a.p12"));
-        assertTrue(Keyring.clear("/a.p12"));
+        assertEquals(Keyring.Presence.ABSENT, Keyring.clear("/a.p12"));
         assertNull(Keyring.lookup("/a.p12"));
     }
 
@@ -62,13 +76,46 @@ class KeyringTest {
     void failedClearIsReported() throws Exception {
         fakeTool(false);
         Keyring.store("/a.p12", "test", "heslo".toCharArray());
-        assertFalse(Keyring.clear("/a.p12"), "heslo v klíčence zůstalo");
+        assertEquals(Keyring.Presence.FOUND, Keyring.clear("/a.p12"), "heslo v klíčence zůstalo");
     }
 
     @Test
     void clearWithNothingStoredSucceeds() throws Exception {
         fakeTool(false);
-        assertTrue(Keyring.clear("/a.p12"));
+        assertEquals(Keyring.Presence.ABSENT, Keyring.clear("/a.p12"));
+    }
+
+    /** Ověření selže (klíčenka nedostupná): nelze ověřit, ne falešný úspěch (P2-12). */
+    @Test
+    void unverifiableClearIsReported() throws Exception {
+        fakeTool(true);
+        Keyring.store("/a.p12", "test", "heslo".toCharArray());
+        fakeGdbus("echo 'Error connecting: Could not connect' >&2; exit 1");
+        assertEquals(Keyring.Presence.UNKNOWN, Keyring.clear("/a.p12"));
+        fakeGdbus("echo 'nečekaný výstup'");
+        assertEquals(Keyring.Presence.UNKNOWN, Keyring.clear("/a.p12"));
+        Keyring.gdbus = null;
+        assertEquals(Keyring.Presence.UNKNOWN, Keyring.clear("/a.p12"), "bez gdbus");
+    }
+
+    /** Smazání i ověření mají jeden společný limit. */
+    @Test
+    void clearAndVerifyShareOneTimeout() throws Exception {
+        Path tool = dir.resolve("secret-tool");
+        Files.writeString(tool, "#!/bin/sh\nexec sleep 60\n");
+        Files.setPosixFilePermissions(tool, PosixFilePermissions.fromString("rwx------"));
+        Keyring.tool = tool.toString();
+        fakeGdbus("exec sleep 60");
+        Keyring.timeoutSeconds = 2;
+        long start = System.nanoTime();
+        assertEquals(Keyring.Presence.UNKNOWN, Keyring.clear("/a.p12"));
+        long seconds = (System.nanoTime() - start) / 1_000_000_000L;
+        assertTrue(seconds < 4, "smazání i ověření dohromady do limitu, trvalo " + seconds + " s");
+    }
+
+    @Test
+    void gvariantStringIsQuoted() {
+        assertEquals("'/a b/it\\'s\\\\x.p12'", Keyring.gvariantString("/a b/it's\\x.p12"));
     }
 
     @Test

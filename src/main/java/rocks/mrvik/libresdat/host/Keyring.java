@@ -16,16 +16,27 @@ import java.util.concurrent.TimeUnit;
  * pak není potřeba zadávat. Heslo se nástroji předává přes stdin, ne v argumentech.
  * Bez secret-tool se nic neukládá a LibreSDAT se na heslo ptá jako dřív.
  *
- * Každé volání secret-tool má celkový časový limit včetně čtení výstupu (P2-04): zaseknutá
- * klíčenka host nezablokuje, jen se heslo nenačte nebo neuloží.
+ * Každá operace (i smazání s ověřením) má jeden celkový časový limit včetně čtení výstupu
+ * (P2-04, P2-12): zaseknutá klíčenka host nezablokuje, jen se heslo nenačte nebo neuloží.
+ *
+ * Smazání se ověřuje přímo u služby Secret Service (gdbus, SearchItems): odpověď rozliší
+ * heslo nalezeno, prokazatelně nenalezeno a nelze ověřit. Návratový kód secret-tool to
+ * nerozliší (lookup vrací 1 jak bez hesla, tak bez klíčenky). SearchItems vrací jen cesty
+ * k položkám, nikdy hesla.
  */
 final class Keyring {
 
-    /** Celkový limit jednoho volání secret-tool; testy ho zkracují. */
+    /** Celkový limit jedné operace s klíčenkou; testy ho zkracují. */
     static long timeoutSeconds = 30;
 
     /** Cesta k secret-tool, null bez něj; testy dosazují náhradní skript. */
-    static String tool = findTool();
+    static String tool = findTool("secret-tool");
+
+    /** Cesta ke gdbus (GLib) pro ověření smazání; testy dosazují náhradní skript. */
+    static String gdbus = findTool("gdbus");
+
+    /** Stav hesla v klíčence po smazání. */
+    enum Presence { FOUND, ABSENT, UNKNOWN }
 
     private Keyring() {
     }
@@ -39,7 +50,7 @@ final class Keyring {
         if (tool == null) {
             return null;
         }
-        Result r = run(null, tool, "lookup", "application", "libresdat", "source", source);
+        Result r = run(deadline(), null, tool, "lookup", "application", "libresdat", "source", source);
         if (r == null || r.exit != 0 || r.out.length == 0) {
             return null;
         }
@@ -54,7 +65,7 @@ final class Keyring {
         }
         byte[] bytes = new String(password).getBytes(StandardCharsets.UTF_8);
         try {
-            Result r = run(bytes, tool, "store", "--label=LibreSDAT: " + label,
+            Result r = run(deadline(), bytes, tool, "store", "--label=LibreSDAT: " + label,
                     "application", "libresdat", "source", source);
             boolean ok = r != null && r.exit == 0;
             Log.info(ok ? "Heslo uloženo do klíčenky" : "Heslo do klíčenky uložit nešlo");
@@ -65,22 +76,48 @@ final class Keyring {
     }
 
     /**
-     * Smaže heslo pro daný zdroj. Vrátí true, když v klíčence po smazání žádné heslo není
-     * (ověří se dotazem: návratový kód secret-tool clear to neříká spolehlivě). Bez
-     * secret-tool není co mazat.
+     * Smaže heslo pro daný zdroj a ověří výsledek u služby Secret Service. ABSENT je
+     * úspěch; FOUND znamená, že heslo zůstalo; UNKNOWN, že výsledek ověřit nejde (klíčenka
+     * nedostupná, chybí gdbus, vypršel limit). Bez secret-tool není co mazat (ABSENT).
      */
-    static boolean clear(String source) {
+    static Presence clear(String source) {
         if (tool == null) {
-            return true;
+            return Presence.ABSENT;
         }
-        run(null, tool, "clear", "application", "libresdat", "source", source);
-        char[] left = lookup(source);
-        if (left == null) {
-            return true;
+        long deadline = deadline();
+        run(deadline, null, tool, "clear", "application", "libresdat", "source", source);
+        Presence p = presence(source, deadline);
+        switch (p) {
+            case FOUND -> Log.warn("Heslo z klíčenky se nepodařilo smazat");
+            case UNKNOWN -> Log.warn("Smazání hesla z klíčenky nejde ověřit");
+            default -> { }
         }
-        Arrays.fill(left, '\0');
-        Log.warn("Heslo z klíčenky se nepodařilo smazat");
-        return false;
+        return p;
+    }
+
+    /** Je pro zdroj v klíčence položka LibreSDAT? Jen cesty k položkám, ne hesla. */
+    static Presence presence(String source, long deadline) {
+        if (gdbus == null) {
+            return Presence.UNKNOWN;
+        }
+        Result r = run(deadline, null, gdbus, "call", "--session",
+                "--timeout", String.valueOf(Math.max(1, remainingSeconds(deadline))),
+                "--dest", "org.freedesktop.secrets", "--object-path", "/org/freedesktop/secrets",
+                "--method", "org.freedesktop.Secret.Service.SearchItems",
+                "{'application': " + gvariantString("libresdat") + ", 'source': " + gvariantString(source) + "}");
+        if (r == null || r.exit != 0) {
+            return Presence.UNKNOWN;
+        }
+        String out = new String(r.out, StandardCharsets.UTF_8).strip();
+        if (out.equals("(@ao [], @ao [])")) {
+            return Presence.ABSENT;
+        }
+        return out.contains("objectpath") ? Presence.FOUND : Presence.UNKNOWN;
+    }
+
+    /** Textový zápis řetězce GVariant (pro argument gdbus). */
+    static String gvariantString(String s) {
+        return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
     }
 
     /** Příkaz pro ruční smazání hesla (do hlášky uživateli). */
@@ -91,8 +128,21 @@ final class Keyring {
     private record Result(int exit, byte[] out) {
     }
 
-    /** Spustí příkaz s celkovým limitem timeoutSeconds; null při chybě nebo vypršení. */
-    private static Result run(byte[] stdin, String... command) {
+    private static long deadline() {
+        return System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+    }
+
+    private static long remainingSeconds(long deadline) {
+        return TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime());
+    }
+
+    /** Spustí příkaz se zbytkem společného limitu; null při chybě nebo vypršení. */
+    private static Result run(long deadline, byte[] stdin, String... command) {
+        long left = deadline - System.nanoTime();
+        if (left <= 0) {
+            Log.warn("Klíčenka neodpověděla do " + timeoutSeconds + " s");
+            return null;
+        }
         Process p;
         try {
             p = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
@@ -113,11 +163,11 @@ final class Keyring {
                     in.write(stdin);
                 }
             }
-            if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+            if (!p.waitFor(left, TimeUnit.NANOSECONDS)) {
                 Log.warn("Klíčenka neodpověděla do " + timeoutSeconds + " s");
                 return null;
             }
-            return new Result(p.exitValue(), out.get(timeoutSeconds, TimeUnit.SECONDS));
+            return new Result(p.exitValue(), out.get(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
         } catch (Exception e) {
             Log.error("Klíčenka nedostupná", e);
             return null;
@@ -128,13 +178,13 @@ final class Keyring {
         }
     }
 
-    private static String findTool() {
+    private static String findTool(String name) {
         String path = System.getenv("PATH");
         if (path == null || path.isEmpty()) {
             path = "/usr/bin:/bin";
         }
         for (String dir : path.split(":")) {
-            Path candidate = Path.of(dir.isEmpty() ? "." : dir, "secret-tool");
+            Path candidate = Path.of(dir.isEmpty() ? "." : dir, name);
             if (Files.isExecutable(candidate)) {
                 return candidate.toString();
             }

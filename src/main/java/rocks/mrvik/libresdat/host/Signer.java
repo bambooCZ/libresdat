@@ -75,6 +75,7 @@ final class Signer {
 
     private static final String DSIG = "http://www.w3.org/2000/09/xmldsig#";
     private static final String SIGNED_PROPERTIES = "http://uri.etsi.org/01903#SignedProperties";
+    private static final String XADES = "http://uri.etsi.org/01903/v1.3.2#";
 
     /**
      * Ověří oddělený XAdES podpis proti datům (P2-02). Jde o kontrolu integrity, ne důvěry:
@@ -114,7 +115,11 @@ final class Signer {
         }
     }
 
-    /** Právě jeden ds:Signature a v něm právě jedna reference na oddělená data. */
+    /**
+     * Právě jeden ds:Signature, v něm právě jedno SignedInfo, právě jedna reference na
+     * oddělená data a právě jedna reference na SignedProperties, která míří na existující
+     * xades:SignedProperties v tomto podpisu.
+     */
     static void checkStructure(byte[] signature) throws HostException {
         Document doc = parse(signature);
         NodeList signatures = doc.getElementsByTagNameNS(DSIG, "Signature");
@@ -122,23 +127,33 @@ final class Signer {
             throw new HostException(HostException.VERIFY_FAILED,
                     "V dokumentu má být právě jeden podpis, je jich " + signatures.getLength());
         }
+        Element signature0 = (Element) signatures.item(0);
         Element signedInfo = null;
-        for (Node n = signatures.item(0).getFirstChild(); n != null; n = n.getNextSibling()) {
+        int signedInfos = 0;
+        for (Node n = signature0.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (isDsig(n, "SignedInfo")) {
                 signedInfo = (Element) n;
+                signedInfos++;
             }
         }
-        if (signedInfo == null) {
-            throw new HostException(HostException.VERIFY_FAILED, "Podpis nemá SignedInfo");
+        if (signedInfos != 1) {
+            throw new HostException(HostException.VERIFY_FAILED,
+                    "Podpis má mít právě jedno SignedInfo, má jich " + signedInfos);
         }
         int dataReferences = 0;
+        int propertyReferences = 0;
         for (Node n = signedInfo.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (!isDsig(n, "Reference")) {
                 continue;
             }
             Element ref = (Element) n;
             String uri = ref.getAttribute("URI");
-            if (SIGNED_PROPERTIES.equals(ref.getAttribute("Type")) && uri.startsWith("#")) {
+            if (SIGNED_PROPERTIES.equals(ref.getAttribute("Type"))) {
+                if (!uri.startsWith("#") || !hasSignedProperties(signature0, uri.substring(1))) {
+                    throw new HostException(HostException.VERIFY_FAILED,
+                            "Reference na SignedProperties nemíří na SignedProperties tohoto podpisu");
+                }
+                propertyReferences++;
                 continue;
             }
             if (uri.isEmpty() || uri.startsWith("#")) {
@@ -151,6 +166,22 @@ final class Signer {
             throw new HostException(HostException.VERIFY_FAILED,
                     "Podpis má mít právě jednu referenci na podepisovaná data, má jich " + dataReferences);
         }
+        if (propertyReferences != 1) {
+            throw new HostException(HostException.VERIFY_FAILED,
+                    "Podpis má mít právě jednu referenci na SignedProperties, má jich " + propertyReferences);
+        }
+    }
+
+    /** Je v podpisu xades:SignedProperties s daným Id? */
+    private static boolean hasSignedProperties(Element signature, String id) {
+        NodeList props = signature.getElementsByTagNameNS(XADES, "SignedProperties");
+        int found = 0;
+        for (int i = 0; i < props.getLength(); i++) {
+            if (id.equals(((Element) props.item(i)).getAttribute("Id"))) {
+                found++;
+            }
+        }
+        return found == 1;
     }
 
     private static boolean isDsig(Node n, String name) {
