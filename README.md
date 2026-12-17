@@ -18,10 +18,11 @@ only) with an open implementation of the same protocol.*
 > ([Vytváření podpisů pro SDAT](https://www.cnb.cz/cs/statistika/sdat/sdat-podpis/),
 > kapitola *O programu*).
 >
-> Software je **experimentální** a poskytuje se bez jakékoli záruky. Na testovacím SDAT
-> prošel celý postup až po zpracování zprávy, v produkčním SDAT zatím vyzkoušený není:
-> nechte si proto záložní cestu k odevzdání. Za výkazy odpovídáte vy. S problémy
-> se neobracejte na ČNB ani I.CA, ale [založte issue](https://github.com/bambooCZ/libresdat/issues).
+> Software je **experimentální** a poskytuje se bez jakékoli záruky. Na testovacím
+> i produkčním SDAT prošel celý postup až po zpracování zprávy (stav *Dokončeno*,
+> vydání přijato). Zatím je to ale ověřené jen na několika podáních, nechte si proto
+> záložní cestu k odevzdání. Za výkazy odpovídáte vy. S problémy se neobracejte na ČNB
+> ani I.CA, ale [založte issue](https://github.com/bambooCZ/libresdat/issues).
 
 ## Data a soukromí
 
