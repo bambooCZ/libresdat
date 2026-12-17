@@ -38,6 +38,7 @@ class HostProtocolTest {
         msg.put("type", "libresdat-hello");
         msg.put("origin", origin);
         msg.put("extensionVersion", version);
+        msg.put("protocol", Version.PROTOCOL);
         return msg;
     }
 
@@ -178,6 +179,7 @@ class HostProtocolTest {
         assertEquals(1, hellos.size());
         assertTrue(hellos.get(0).path("ok").asBoolean());
         assertEquals(Version.VERSION, hellos.get(0).path("hostVersion").asText());
+        assertEquals(Version.PROTOCOL, hellos.get(0).path("protocol").asInt());
         assertEquals(1, r.size());
     }
 
@@ -212,14 +214,43 @@ class HostProtocolTest {
         assertFalse(hellos.get(0).path("ok").asBoolean());
     }
 
+    /** Jiné vydání se stejnou verzí protokolu spolupracuje. */
     @Test
-    void differentExtensionVersionIsRejected() throws IOException {
+    void differentExtensionVersionWithSameProtocolIsAccepted() throws IOException {
         sendHello = false;
         send(hello("https://sdatt.cnb.cz", Version.VERSION + ".1"));
         send(call(1, "GetNativeHostVersion"));
+        assertEquals(1, run().size());
+        assertTrue(hellos.get(0).path("ok").asBoolean());
+    }
+
+    @Test
+    void differentProtocolIsRejected() throws IOException {
+        sendHello = false;
+        ObjectNode msg = hello("https://sdatt.cnb.cz", Version.VERSION);
+        msg.put("protocol", Version.PROTOCOL + 1);
+        send(msg);
+        send(call(1, "GetNativeHostVersion"));
         assertTrue(run().isEmpty());
         assertFalse(hellos.get(0).path("ok").asBoolean());
-        assertEquals(Version.VERSION, hellos.get(0).path("hostVersion").asText());
+        assertEquals(Version.PROTOCOL, hellos.get(0).path("protocol").asInt(), "host řekne svou verzi");
+    }
+
+    /** Rozšíření 0.1.11 a starší verzi protokolu neposílá (P1-11: nový host ho odmítne). */
+    @ParameterizedTest
+    @ValueSource(strings = {"chybí", "text", "desetinné"})
+    void extensionWithoutProtocolIsRejected(String variant) throws IOException {
+        sendHello = false;
+        ObjectNode msg = hello("https://sdatt.cnb.cz", Version.VERSION);
+        switch (variant) {
+            case "chybí" -> msg.remove("protocol");
+            case "text" -> msg.put("protocol", String.valueOf(Version.PROTOCOL));
+            default -> msg.put("protocol", Version.PROTOCOL + 0.5);
+        }
+        send(msg);
+        send(call(1, "GetNativeHostVersion"));
+        assertTrue(run().isEmpty());
+        assertFalse(hellos.get(0).path("ok").asBoolean());
     }
 
     @Test

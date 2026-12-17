@@ -172,13 +172,10 @@ function servePage(page, origin, early) {
 
   const onHello = (m) => {
     clearTimeout(helloTimer);
-    if (!m || m.type !== "libresdat-hello" || typeof m.hostVersion !== "string") {
-      fail("nativní aplikace neodpověděla podle protokolu; přeinstalujte LibreSDAT");
-      return;
-    }
-    if (m.hostVersion !== VERSION || m.ok !== true) {
-      console.error("LibreSDAT: verze rozšíření " + VERSION + ", verze nativní aplikace " + m.hostVersion);
-      fail("rozšíření a nativní aplikace nejsou ze stejného vydání; nainstalujte obě části znovu"
+    if (!nativeHelloAccepted(m)) {
+      console.error("LibreSDAT: rozšíření " + VERSION + " (protokol " + LIBRESDAT_PROTOCOL + "), nativní aplikace "
+        + (m && m.hostVersion) + " (protokol " + (m && m.protocol) + ")");
+      fail("rozšíření a nativní aplikace spolu nespolupracují; nainstalujte obě části znovu"
         + " z jednoho libresdat.zip");
       return;
     }
@@ -206,7 +203,7 @@ function servePage(page, origin, early) {
         send(errorMessage(ERR_HOST_UNAVAILABLE, "nativní aplikace není dostupná; je LibreSDAT nainstalovaný (install.sh)?"));
       }
     });
-    native.postMessage({ type: "libresdat-hello", origin, extensionVersion: VERSION });
+    native.postMessage({ type: "libresdat-hello", origin, extensionVersion: VERSION, protocol: LIBRESDAT_PROTOCOL });
     helloTimer = setTimeout(() => fail("nativní aplikace neodpověděla; přeinstalujte LibreSDAT"), HELLO_TIMEOUT_MS);
     return native;
   };
