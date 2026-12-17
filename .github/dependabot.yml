@@ -1,0 +1,28 @@
+# Pravidelná kontrola závislostí (fáze 3 plánu nápravy): npm (nástroje rozšíření),
+# Maven (host a pluginy sestavení) a GitHub Actions (připnuté na SHA).
+#
+# Nová verze knihovny hostu projde buildem až s tarem licencí v licences/ (P1-14):
+# pull request od Dependabotu tedy selže, dokud se tar nepřipraví. To je záměr,
+# změna závislosti vždy obsahuje posouzení licence (licences/README.md).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

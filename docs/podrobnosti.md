@@ -227,6 +227,9 @@ a data pak jde stáhnout. Rozhraní k podepisování zpřístupní jen
 [vývojové rozšíření](#sestavení-ze-zdrojů), a to jen na portu 8765. Používejte umělá
 data a zkušební certifikát.
 
+Před zveřejněním vydání se celý průchod se skutečnými zdroji certifikátů projde ručně podle
+[regresního testu](regrese.md).
+
 ## Bezpečnost
 
 **Proti čemu LibreSDAT chrání:**
