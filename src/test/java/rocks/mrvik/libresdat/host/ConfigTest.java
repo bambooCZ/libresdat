@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Zápis konfigurace (P2-04): souběžné hosty, atomický zápis, oprávnění. */
 class ConfigTest {
@@ -75,6 +77,29 @@ class ConfigTest {
             assertEquals(0, p.waitFor(), "proces skončil bez chyby");
         }
         assertEquals(45, paths(Config.at(file)).size());
+    }
+
+    /** Stejný soubor jinou cestou (symbolický odkaz, „..“) se nepřidá podruhé. */
+    @Test
+    void sameFileByAnotherPathIsNotAddedTwice() throws Exception {
+        Path file = dir.resolve("libresdat").resolve("libresdat.properties");
+        Path p12 = Files.writeString(dir.resolve("cert.p12"), "x");
+        Path link = Files.createSymbolicLink(dir.resolve("odkaz.p12"), p12);
+        Config c = Config.at(file);
+        c.addPkcs12(p12);
+        c.addPkcs12(link);
+        c.addPkcs12(dir.resolve("podadresar").resolve("..").resolve("cert.p12"));
+        assertEquals(Set.of(p12.toString()), paths(Config.at(file)));
+    }
+
+    @Test
+    void sameFileComparesFilesNotText() throws Exception {
+        Path p12 = Files.writeString(dir.resolve("a.p12"), "x");
+        Path other = Files.writeString(dir.resolve("b.p12"), "x");
+        assertTrue(Config.sameFile(p12, Files.createSymbolicLink(dir.resolve("odkaz"), p12)));
+        assertFalse(Config.sameFile(p12, other), "stejný obsah, jiný soubor");
+        assertTrue(Config.sameFile(dir.resolve("neni.p12"), dir.resolve("x").resolve("..").resolve("neni.p12")),
+                "neexistující: normalizovaná cesta");
     }
 
     @Test
