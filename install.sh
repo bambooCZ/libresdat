@@ -6,7 +6,10 @@
 #   vývoj:       ./install.sh --dev   (navíc host pro vývojové rozšíření z tools/dev-extension.sh)
 #
 # Host se zkopíruje do ~/.local/share/libresdat, takže rozbalený adresář
-# můžete po instalaci smazat.
+# můžete po instalaci smazat. Potřebuje jen POSIX sh, coreutils, sed a Javu 21+.
+#
+# Instalace jde nejdřív do dočasného adresáře vedle cílového a stávající instalaci
+# nahradí až po úspěchu; když selže, stávající instalace zůstane beze změny.
 set -eu
 
 SRC=$(dirname "$(readlink -f "$0")")
@@ -36,10 +39,6 @@ if [ ! -f "$JAR" ]; then
     echo "Chybí $JAR – ze zdrojů nejdřív spusťte: mvn -q package" >&2
     exit 1
 fi
-if ! command -v unzip >/dev/null 2>&1; then
-    echo "Chybí program unzip" >&2
-    exit 1
-fi
 
 # Stejná Java, jakou použije spouštěč (packaging/libresdat-host).
 if [ -n "${LIBRESDAT_JAVA:-}" ]; then
@@ -49,9 +48,19 @@ elif [ -n "${JAVA_HOME:-}" ]; then
 else
     JAVA=java
 fi
-JAVA_ARCH=$("$JAVA" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *os\.arch = //p') || true
-if [ -z "$JAVA_ARCH" ]; then
+JAVA_PROPS=$("$JAVA" -XshowSettings:properties -version 2>&1) || true
+JAVA_ARCH=$(printf '%s\n' "$JAVA_PROPS" | sed -n 's/^ *os\.arch = //p')
+JAVA_SPEC=$(printf '%s\n' "$JAVA_PROPS" | sed -n 's/^ *java\.specification\.version = //p')
+if [ -z "$JAVA_ARCH" ] || [ -z "$JAVA_SPEC" ]; then
     echo "Java ($JAVA) nejde spustit. LibreSDAT potřebuje Javu 21 nebo novější." >&2
+    exit 1
+fi
+case $JAVA_SPEC in
+    *[!0-9]*) JAVA_MAJOR=0 ;;   # 1.8 a starší
+    *) JAVA_MAJOR=$JAVA_SPEC ;;
+esac
+if [ "$JAVA_MAJOR" -lt 21 ]; then
+    echo "Java ($JAVA) je verze $JAVA_SPEC. LibreSDAT potřebuje Javu 21 nebo novější." >&2
     exit 1
 fi
 case $JAVA_ARCH in
@@ -65,7 +74,7 @@ esac
 
 SWT=
 for dir in "$BASE/.swt" "$BASE/swt"; do
-    for f in "$dir"/org.eclipse.swt.gtk.linux.$ARCH-*.jar; do
+    for f in "$dir/org.eclipse.swt.gtk.linux.$ARCH-"*.jar; do
         [ -f "$f" ] && SWT=$f && break 2
     done
 done
@@ -75,42 +84,81 @@ if [ -z "$SWT" ]; then
     exit 1
 fi
 
-mkdir -p "$DEST" "$MANIFEST_DIR"
-install -m 644 "$JAR" "$DEST/libresdat-host.jar"
-rm -rf "$DEST"/swt*.jar "$DEST/swt-lib"
-install -m 644 "$SWT" "$DEST/swt.jar"
-mkdir -p "$DEST/swt-lib"
-unzip -q -j -o "$SWT" 'libswt-*.so' -d "$DEST/swt-lib"
-install -m 755 "$SRC/packaging/libresdat-host" "$DEST/libresdat-host"
+# Cesta do manifestu (JSON): uvozovky a zpětná lomítka se escapují, konec řádku v cestě
+# Firefox stejně neumí, ten se odmítne.
+case $DEST in
+    *'
+'*)
+        echo "Cesta $DEST obsahuje konec řádku, tam LibreSDAT instalovat nejde" >&2
+        exit 1
+        ;;
+esac
+json_string() {
+    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+NEW=$DEST.new.$$
+OLD=$DEST.old.$$
+cleanup() {
+    # Přerušení mezi oběma přesuny: vrátit odloženou instalaci.
+    if [ -e "$OLD" ] && [ ! -e "$DEST" ]; then
+        mv "$OLD" "$DEST"
+    fi
+    rm -rf "$NEW" "$OLD"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+mkdir -p "$(dirname "$DEST")" "$MANIFEST_DIR"
+rm -rf "$NEW"
+mkdir -m 700 "$NEW"
+install -m 644 "$JAR" "$NEW/libresdat-host.jar"
+install -m 644 "$SWT" "$NEW/swt.jar"
+# Nativní knihovny si SWT při prvním dialogu rozbalí samo do swt-lib/ (swt.library.path
+# ve spouštěči), adresář jen musí existovat.
+mkdir -p "$NEW/swt-lib"
+install -m 755 "$SRC/packaging/libresdat-host" "$NEW/libresdat-host"
 
 # Licence a výrazná upozornění vedle hostu, aby zůstaly i po smazání rozbaleného adresáře.
 # Z release jsou v kořeni ZIPu, při sestavení ze zdrojů v repozitáři a v target/package.
-rm -rf "$DEST/licence"
-mkdir -p "$DEST/licence"
-install -m 644 "$SRC/LICENSE" "$DEST/licence/LICENSE"
+mkdir -p "$NEW/licence"
+install -m 644 "$SRC/LICENSE" "$NEW/licence/LICENSE"
 if [ -f "$SRC/LICENCE.md" ]; then
-    install -m 644 "$SRC/LICENCE.md" "$DEST/licence/LICENCE.md"
+    install -m 644 "$SRC/LICENCE.md" "$NEW/licence/LICENCE.md"
 else
-    install -m 644 "$SRC/packaging/LICENCE.md" "$DEST/licence/LICENCE.md"
+    install -m 644 "$SRC/packaging/LICENCE.md" "$NEW/licence/LICENCE.md"
 fi
 for notice in "$SRC"/VYRAZNE_UPOZORNENI_*.html "$SRC"/target/package/VYRAZNE_UPOZORNENI_*.html; do
     if [ -f "$notice" ]; then
-        install -m 644 "$notice" "$DEST/licence/"
+        install -m 644 "$notice" "$NEW/licence/"
     fi
 done
+
+# Výměna: stávající instalace se odloží, nová přesune na její místo. Když přesun selže,
+# odložená se vrátí.
+if [ -e "$DEST" ]; then
+    mv "$DEST" "$OLD"
+fi
+if ! mv "$NEW" "$DEST"; then
+    [ -e "$OLD" ] && mv "$OLD" "$DEST"
+    echo "Instalaci do $DEST nejde dokončit, stávající instalace zůstala" >&2
+    exit 1
+fi
+rm -rf "$OLD"
 
 # Manifest pro Firefox. Jméno hostu a ID rozšíření musí tvořit dvojici, kterou host
 # přijímá (Client.java): vydání, nebo vývojové sestavení.
 manifest() { # <jméno hostu> <ID rozšíření>
-    cat > "$MANIFEST_DIR/$1.json" <<EOF
+    cat > "$MANIFEST_DIR/$1.json.tmp" <<EOF
 {
   "name": "$1",
   "description": "LibreSDAT – podepisování vstupních zpráv SDAT ČNB",
-  "path": "$DEST/libresdat-host",
+  "path": "$(json_string "$DEST/libresdat-host")",
   "type": "stdio",
   "allowed_extensions": ["$2"]
 }
 EOF
+    mv "$MANIFEST_DIR/$1.json.tmp" "$MANIFEST_DIR/$1.json"
     echo "Manifest pro Firefox: $MANIFEST_DIR/$1.json"
 }
 
