@@ -58,6 +58,21 @@ final class Config {
         return path;
     }
 
+    /**
+     * Stejný soubor, i když se cesty liší zápisem (symbolický odkaz, „..“). Když jeden
+     * neexistuje, porovná normalizované absolutní cesty.
+     */
+    static boolean sameFile(Path a, Path b) {
+        if (a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize())) {
+            return true;
+        }
+        try {
+            return Files.exists(a) && Files.exists(b) && Files.isSameFile(a, b);
+        } catch (IOException | SecurityException e) {
+            return false;
+        }
+    }
+
     /** Moduly p11-kit, které nejsou karty. */
     private static final Set<String> NOT_CARDS = Set.of("p11-kit-trust", "gnome-keyring", "p11-kit-client", "p11-kit-proxy");
 
@@ -244,8 +259,10 @@ final class Config {
     void addPkcs12(Path p12) {
         String path = p12.toAbsolutePath().toString();
         update(p -> {
-            if (p.containsValue(path)) {
-                return;
+            for (String key : p.stringPropertyNames()) {
+                if (key.startsWith("pkcs12.") && sameFile(Path.of(p.getProperty(key).trim()), p12)) {
+                    return;
+                }
             }
             int n = 1;
             while (p.containsKey("pkcs12." + n)) {

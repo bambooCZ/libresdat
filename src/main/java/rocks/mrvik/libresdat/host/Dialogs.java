@@ -162,6 +162,7 @@ final class Dialogs {
      * Vrací null při zrušení.
      */
     static Choice chooseSource(String prompt, List<String> labels, boolean allowFiles,
+            java.util.function.IntFunction<Path> fileOf,
             java.util.function.IntPredicate removable, java.util.function.IntConsumer remove) {
         return withDisplay(d -> {
             Shell shell = newShell(d);
@@ -248,6 +249,17 @@ final class Dialogs {
                     if (file == null) {
                         return;
                     }
+                    // Soubor, který už v seznamu je (uložený i přidaný v tomto okně), se jen vybere.
+                    for (int k = 0; k < items.size(); k++) {
+                        Item it = items.get(k);
+                        Path other = it.file() != null ? it.file() : fileOf.apply(it.index());
+                        if (other != null && Config.sameFile(other, file)) {
+                            list.select(k);
+                            list.showSelection();
+                            updateButtons.run();
+                            return;
+                        }
+                    }
                     items.add(new Item(-1, file));
                     list.add("Soubor " + file.getFileName() + "  (" + Config.displayPath(file.toString()) + ")");
                     list.select(list.getItemCount() - 1);
@@ -294,7 +306,7 @@ final class Dialogs {
                     + "  —  sériové číslo " + CertInfo.valueByName(c, "SN_HEX"));
         }
         Choice choice = chooseSource("V úložišti je víc certifikátů. Kterým chcete podepisovat?\n"
-                + "Stránka uvidí jen ten vybraný.", labels, false, i -> false, i -> { });
+                + "Stránka uvidí jen ten vybraný.", labels, false, i -> null, i -> false, i -> { });
         return choice == null ? -1 : choice.index();
     }
 

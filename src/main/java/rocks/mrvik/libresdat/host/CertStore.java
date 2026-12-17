@@ -182,6 +182,7 @@ final class CertStore {
             List<String> labels = new ArrayList<>();
             sources.forEach(s -> labels.add(s.label()));
             Dialogs.Choice choice = Dialogs.chooseSource("Odkud vzít certifikát pro podpis?", labels, !cardOnly,
+                    i -> sources.get(i).type() == Config.Type.PKCS12 ? Path.of(sources.get(i).path()) : null,
                     i -> sources.get(i).type() == Config.Type.PKCS12,
                     i -> {
                         String path = sources.get(i).path();
