@@ -4,6 +4,7 @@
 #   z release:   rozbalte libresdat.zip a spusťte ./install.sh
 #   ze zdrojů:   mvn -q package && ./install.sh
 #   vývoj:       ./install.sh --dev   (navíc host pro vývojové rozšíření z tools/dev-extension.sh)
+#   odinstalace: ~/.local/share/libresdat/install.sh --uninstall
 #
 # Host se zkopíruje do ~/.local/share/libresdat, takže rozbalený adresář
 # můžete po instalaci smazat. Potřebuje jen POSIX sh, coreutils, sed a Javu 21+.
@@ -15,6 +16,48 @@ set -eu
 SRC=$(dirname "$(readlink -f "$0")")
 DEST=${XDG_DATA_HOME:-$HOME/.local/share}/libresdat
 MANIFEST_DIR=$HOME/.mozilla/native-messaging-hosts
+CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/libresdat
+STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/libresdat
+
+# Jsou v klíčence položky LibreSDAT? Přímo u Secret Service (gdbus), vrací jen cesty
+# k položkám, ne hesla. Vypíše ano, ne, nebo nejde ověřit.
+keyring_state() {
+    out=$(gdbus call --session --timeout 10 --dest org.freedesktop.secrets \
+        --object-path /org/freedesktop/secrets \
+        --method org.freedesktop.Secret.Service.SearchItems "{'application': 'libresdat'}" 2>/dev/null) \
+        || { echo "nejde ověřit"; return; }
+    case $out in
+        "(@ao [], @ao [])") echo ne ;;
+        *objectpath*) echo ano ;;
+        *) echo "nejde ověřit" ;;
+    esac
+}
+
+uninstall() {
+    rm -rf "$DEST" "$CONFIG_DIR" "$STATE_DIR"
+    rm -f "$MANIFEST_DIR/rocks.mrvik.libresdat.json" "$MANIFEST_DIR/rocks.mrvik.libresdat.dev.json" \
+        "$MANIFEST_DIR/libresdat.json"
+    echo "Odstraněno: $DEST, $CONFIG_DIR, $STATE_DIR a manifesty v $MANIFEST_DIR"
+    if command -v secret-tool >/dev/null 2>&1; then
+        secret-tool clear application libresdat 2>/dev/null || true
+        if command -v gdbus >/dev/null 2>&1; then
+            left=$(keyring_state)
+        else
+            left="nejde ověřit"
+        fi
+        case $left in
+            ne) echo "Hesla LibreSDAT v klíčence smazána." ;;
+            ano) echo "Hesla LibreSDAT z klíčenky smazat nešlo; smažte je v aplikaci pro správu hesel." >&2 ;;
+            *) echo "Jestli jsou hesla LibreSDAT z klíčenky pryč, nejde ověřit; zkontrolujte to v aplikaci pro správu hesel." >&2 ;;
+        esac
+    fi
+    echo "Zbývá v about:addons odebrat rozšíření LibreSDAT."
+}
+
+if [ "${1:-}" = "--uninstall" ]; then
+    uninstall
+    exit 0
+fi
 
 DEV=
 if [ "${1:-}" = "--dev" ]; then
@@ -84,12 +127,11 @@ if [ -z "$SWT" ]; then
     exit 1
 fi
 
-# Cesta do manifestu (JSON): uvozovky a zpětná lomítka se escapují, konec řádku v cestě
-# Firefox stejně neumí, ten se odmítne.
+# Cesta do manifestu (JSON): uvozovky a zpětná lomítka se escapují. Řídicí znaky (tabulátor,
+# konec řádku) by JSON rozbily a Firefox je v cestě stejně neumí, proto se odmítnou.
 case $DEST in
-    *'
-'*)
-        echo "Cesta $DEST obsahuje konec řádku, tam LibreSDAT instalovat nejde" >&2
+    *[[:cntrl:]]*)
+        echo "Cesta k instalaci obsahuje řídicí znak (tabulátor, konec řádku), tam LibreSDAT instalovat nejde" >&2
         exit 1
         ;;
 esac
@@ -118,6 +160,8 @@ install -m 644 "$SWT" "$NEW/swt.jar"
 # ve spouštěči), adresář jen musí existovat.
 mkdir -p "$NEW/swt-lib"
 install -m 755 "$SRC/packaging/libresdat-host" "$NEW/libresdat-host"
+# Kvůli odinstalaci (--uninstall) i po smazání rozbaleného adresáře.
+install -m 755 "$SRC/install.sh" "$NEW/install.sh"
 
 # Licence a výrazná upozornění vedle hostu, aby zůstaly i po smazání rozbaleného adresáře.
 # Z release jsou v kořeni ZIPu, při sestavení ze zdrojů v repozitáři a v target/package.
@@ -144,12 +188,12 @@ if ! mv "$NEW" "$DEST"; then
     echo "Instalaci do $DEST nejde dokončit, stávající instalace zůstala" >&2
     exit 1
 fi
-rm -rf "$OLD"
 
 # Manifest pro Firefox. Jméno hostu a ID rozšíření musí tvořit dvojici, kterou host
-# přijímá (Client.java): vydání, nebo vývojové sestavení.
+# přijímá (Client.java): vydání, nebo vývojové sestavení. Chyby se vrací výslovně,
+# protože set -e uvnitř podmínky neplatí.
 manifest() { # <jméno hostu> <ID rozšíření>
-    cat > "$MANIFEST_DIR/$1.json.tmp" <<EOF
+    cat > "$MANIFEST_DIR/$1.json.tmp" <<EOF || return 1
 {
   "name": "$1",
   "description": "LibreSDAT – podepisování vstupních zpráv SDAT ČNB",
@@ -158,20 +202,35 @@ manifest() { # <jméno hostu> <ID rozšíření>
   "allowed_extensions": ["$2"]
 }
 EOF
-    mv "$MANIFEST_DIR/$1.json.tmp" "$MANIFEST_DIR/$1.json"
-    echo "Manifest pro Firefox: $MANIFEST_DIR/$1.json"
+    mv "$MANIFEST_DIR/$1.json.tmp" "$MANIFEST_DIR/$1.json" || return 1
 }
 
-# Manifest vydání 0.1.8 a starších: staré rozšíření se k novému hostu nesmí připojit.
-rm -f "$MANIFEST_DIR/libresdat.json"
+manifests() {
+    # Manifest vydání 0.1.8 a starších: staré rozšíření se k novému hostu nesmí připojit.
+    rm -f "$MANIFEST_DIR/libresdat.json" || return 1
+    manifest rocks.mrvik.libresdat libresdat@mrvik.rocks || return 1
+    if [ -n "$DEV" ]; then
+        manifest rocks.mrvik.libresdat.dev libresdat-dev@mrvik.rocks || return 1
+    else
+        rm -f "$MANIFEST_DIR/rocks.mrvik.libresdat.dev.json" || return 1
+    fi
+}
+
+# Odložená instalace se smaže až po zápisu manifestů; když zápis selže, vrátí se.
+if ! manifests 2>/dev/null; then
+    rm -f "$MANIFEST_DIR"/*.json.tmp
+    rm -rf "$DEST"
+    [ -e "$OLD" ] && mv "$OLD" "$DEST"
+    echo "Manifest pro Firefox nejde zapsat do $MANIFEST_DIR, stávající instalace zůstala" >&2
+    exit 1
+fi
+rm -rf "$OLD"
 
 echo "Host nainstalován do $DEST"
 echo "Licence a výrazná upozornění: $DEST/licence/ (přehled v LICENCE.md)"
-manifest rocks.mrvik.libresdat libresdat@mrvik.rocks
+echo "Manifest pro Firefox: $MANIFEST_DIR/rocks.mrvik.libresdat.json"
 if [ -n "$DEV" ]; then
-    manifest rocks.mrvik.libresdat.dev libresdat-dev@mrvik.rocks
-else
-    rm -f "$MANIFEST_DIR/rocks.mrvik.libresdat.dev.json"
+    echo "Manifest pro vývojové rozšíření: $MANIFEST_DIR/rocks.mrvik.libresdat.dev.json"
 fi
 
 # Klíčenka je volitelná: bez secret-tool se jen nenabízí ukládání hesel.

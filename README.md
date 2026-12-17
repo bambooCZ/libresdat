@@ -137,13 +137,10 @@ Zatím neumí podpisy CAdES a PAdES, šifrování, časová razítka a jiné pro
 ## Odinstalace
 
 ```sh
-rm -r ~/.local/share/libresdat
-rm -f ~/.mozilla/native-messaging-hosts/rocks.mrvik.libresdat*.json ~/.mozilla/native-messaging-hosts/libresdat.json
-rm -r ~/.config/libresdat ~/.local/state/libresdat          # nastavení a log
-secret-tool clear application libresdat                       # hesla v klíčence
+~/.local/share/libresdat/install.sh --uninstall    # nebo ./install.sh --uninstall z rozbaleného zipu
 ```
 
-V `about:addons` pak odeberte rozšíření LibreSDAT.
+Smaže host, nastavení, log i uložená hesla. V `about:addons` pak odeberte rozšíření LibreSDAT.
 
 ## Licence
 
