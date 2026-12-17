@@ -96,6 +96,44 @@ check "host v XDG_DATA_HOME" test -x "$T/xdg-data/libresdat/libresdat-host"
 check "manifest ukazuje do XDG_DATA_HOME" test "$(manifest_path "$H")" = "$T/xdg-data/libresdat/libresdat-host"
 check "host se spustí" host_starts "$H" "$T/xdg-data/libresdat"
 
+echo "== nejde zapsat manifest (stávající instalace se vrátí)"
+H=$T/manifest
+run_install "$H" env >/dev/null || fail "první instalace selhala"
+D=$H/.local/share/libresdat
+echo stary > "$D/znacka"
+chmod 500 "$H/.mozilla/native-messaging-hosts"
+if run_install "$H" env; then fail "instalace měla selhat"; else ok "instalace selhala"; fi
+chmod 700 "$H/.mozilla/native-messaging-hosts"
+check "srozumitelná hláška" grep -q "Manifest pro Firefox nejde zapsat" "$T/out"
+check "stávající instalace zůstala" test -f "$D/znacka" -a -x "$D/libresdat-host"
+check "žádné dočasné adresáře" no_leftovers "$H/.local/share"
+check "manifest dál platný" test "$(manifest_path "$H")" = "$D/libresdat-host"
+check "host se dál spustí" host_starts "$H" "$D"
+
+echo "== tabulátor v cestě"
+H=$T/"s	tabulatorem"
+if run_install "$H" env; then fail "měla selhat"; else ok "selhala"; fi
+check "srozumitelná hláška" grep -q "řídicí znak" "$T/out"
+check "nic se nenainstalovalo" test ! -e "$H/.local/share/libresdat"
+
+echo "== odinstalace s vlastními cestami XDG"
+H=$T/odinstalace
+X=$T/odinstalace-xdg
+set -- XDG_DATA_HOME="$X/data" XDG_CONFIG_HOME="$X/config" XDG_STATE_HOME="$X/state"
+run_install "$H" env "$@" >/dev/null || fail "instalace selhala"
+D=$X/data/libresdat
+check "install.sh u hostu (kvůli odinstalaci)" test -x "$D/install.sh"
+mkdir -p "$X/config/libresdat" && echo "pkcs12.1=/x.p12" > "$X/config/libresdat/libresdat.properties"
+HOME=$H env "$@" XDG_STATE_HOME="$X/state" timeout 30 "$D/libresdat-host" \
+    "$H/.mozilla/native-messaging-hosts/rocks.mrvik.libresdat.json" libresdat@mrvik.rocks </dev/null >/dev/null 2>&1 || true
+check "host zapsal log do XDG_STATE_HOME" test -f "$X/state/libresdat/diagnostics.log"
+if HOME=$H env "$@" sh "$D/install.sh" --uninstall >"$T/out" 2>&1; then ok "--uninstall úspěšný"; else fail "--uninstall selhal"; cat "$T/out" >&2; fi
+check "host pryč" test ! -e "$D"
+check "nastavení pryč" test ! -e "$X/config/libresdat"
+check "log pryč" test ! -e "$X/state/libresdat"
+check "manifesty pryč" test -z "$(ls -A "$H/.mozilla/native-messaging-hosts")"
+set --
+
 echo "== bez Javy"
 H=$T/bez-javy
 if run_install "$H" env LIBRESDAT_JAVA="$T/neexistuje/java"; then fail "měla selhat"; else ok "selhala"; fi
